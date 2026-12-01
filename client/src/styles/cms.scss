@@ -6,6 +6,7 @@
 @import "variables";
 @import "bootstrap/scss/maps";
 @import "bootstrap/scss/mixins/breakpoints";
+@import "bootstrap/scss/mixins/visually-hidden";
 @import "docs/content";
 @import "docs/table";
 @import "docs/tableOfContents";
@@ -14,6 +15,7 @@
 @import "docs/alerts";
 @import "docs/descriptionLists";
 @import "docs/breadcrumbs";
+@import "inContext";
 
 // Hide links tree when the window is too narrow
 // This mimics the CMS tree

@@ -8,3 +8,6 @@ SilverStripe\Admin\LeftAndMain:
     - 'silverstripe/userdocs-admin:client/lang'
   extra_requirements_css:
     - 'silverstripe/userdocs-admin:client/dist/styles/cms.css'
+SilverStripe\Forms\Form:
+  extensions:
+    - SilverStripe\UserDocs\Forms\UserDocsFormExtension

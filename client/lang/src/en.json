@@ -1,3 +1,15 @@
 {
-    "UserDocsAdmin.IndexError": "Failed to create search index"
+    "UserDocsAdmin.IndexError": "Failed to create search index",
+    "UserDocsAdmin.OpenPanel": "Help",
+    "UserDocsAdmin.PanelBack": "Back",
+    "UserDocsAdmin.PanelBackToStart": "Back to start",
+    "UserDocsAdmin.PanelClose": "Close user docs",
+    "UserDocsAdmin.PanelDocLoaded": "Showing {title}",
+    "UserDocsAdmin.PanelForbidden": "You don't have access to the user docs.",
+    "UserDocsAdmin.PanelLabel": "User docs",
+    "UserDocsAdmin.PanelLoadError": "The user docs could not be loaded. Try again later.",
+    "UserDocsAdmin.PanelLoading": "Loading...",
+    "UserDocsAdmin.PanelNeedsLogin": "You need to log in again to see the user docs.",
+    "UserDocsAdmin.PanelNotFound": "This page of the user docs doesn't exist.",
+    "UserDocsAdmin.PanelOpenUserDocs": "Open user docs"
 }

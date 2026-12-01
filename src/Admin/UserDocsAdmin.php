@@ -8,6 +8,7 @@ use League\CommonMark\MarkdownConverter;
 use Override;
 use SilverStripe\Admin\LeftAndMain;
 use SilverStripe\Control\Controller;
+use SilverStripe\Control\Director;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Control\HTTPResponse_Exception;
@@ -55,6 +56,7 @@ class UserDocsAdmin extends LeftAndMain
     private static array $allowed_actions = [
         'treeview',
         'docs',
+        'panel',
         'image',
         'getSearchForm',
         'initIndex',
@@ -63,6 +65,7 @@ class UserDocsAdmin extends LeftAndMain
     private static array $url_handlers = [
         'treeview/$Slug' => 'treeview',
         'docs/$*' => 'docs',
+        'GET panel/$*' => 'panel',
         'GET SearchForm' => 'getSearchForm',
     ];
 
@@ -78,6 +81,17 @@ class UserDocsAdmin extends LeftAndMain
         parent::init();
         $manifest = UserDocsManifest::singleton();
         $manifest->init();
+    }
+
+    #[Override]
+    public function getClientConfig(): array
+    {
+        $this->beforeExtending('updateClientConfig', function (array &$clientConfig): void {
+            // Used by the in-context docs panel in other admin sections
+            $clientConfig['docsUrl'] = Director::absoluteURL($this->Link('docs'));
+            $clientConfig['panelUrl'] = Director::absoluteURL($this->Link('panel'));
+        });
+        return parent::getClientConfig();
     }
 
     /**
@@ -97,14 +111,49 @@ class UserDocsAdmin extends LeftAndMain
      */
     public function docs(HTTPRequest $request): HTTPResponse
     {
-        // Get the slug and tell the request we've used up all parts of the URL
-        // If we don't do this, the Director assumes there's still more actions
-        // to be done and will end up returning an error response.
+        $this->currentDocSlug = $this->shiftSlugFromRequest($request);
+        return $this->getResponseNegotiator()->respond($request);
+    }
+
+    /**
+     * Action which sends the doc for the slug in the remaining URL as JSON, for the in-context docs panel.
+     * The doc has no breadcrumbs, because the panel isn't in the docs navigation tree.
+     *
+     * @throws HTTPResponse_Exception If the doc doesn't exist or has no content
+     */
+    public function panel(HTTPRequest $request): HTTPResponse
+    {
+        // Render the doc without breadcrumbs
+        $slug = $this->shiftSlugFromRequest($request);
+        $html = $this->renderDoc($slug, false);
+        if ($html === null) {
+            $this->httpError(404);
+        }
+        // Send the doc with the other data that the panel shows
+        $docData = UserDocsManifest::singleton()->getLocalisedDocData()[$slug];
+        $body = json_encode([
+            'slug' => $slug,
+            'title' => $docData['title'],
+            'lang' => i18n::convert_rfc1766($docData['locale']),
+            'link' => Director::absoluteURL($this->getDocLink($slug)),
+            'html' => $html,
+        ], JSON_THROW_ON_ERROR);
+        $response = HTTPResponse::create($body);
+        $response->addHeader('Content-Type', 'application/json');
+        $response->addHeader('X-Content-Type-Options', 'nosniff');
+        return $response;
+    }
+
+    /**
+     * Get the slug from the remaining URL of the request, and tell the request that all of the URL is used.
+     * If the request isn't told, the Director assumes there are more actions to do and returns an error response.
+     */
+    private function shiftSlugFromRequest(HTTPRequest $request): string
+    {
         $remaining = $request->remaining();
         $request->shift(substr_count($remaining, '/') + 1);
         // The URL isn't decoded for us, and slugs can contain characters that needed to be encoded.
-        $this->currentDocSlug = UserDocsManifest::getSlugFromUrlPath($remaining);
-        return $this->getResponseNegotiator()->respond($request);
+        return UserDocsManifest::getSlugFromUrlPath($remaining);
     }
 
     /**
@@ -160,7 +209,7 @@ class UserDocsAdmin extends LeftAndMain
      *
      * @return string|null The HTML, or null if the doc doesn't exist or has no content
      */
-    public function renderDoc(string $slug): ?string
+    public function renderDoc(string $slug, bool $includeBreadcrumbs = true): ?string
     {
         $docData = UserDocsManifest::singleton()->getLocalisedDocData()[$slug] ?? null;
         if (!$docData || !$docData['hasContent'] || !file_exists($docData['filePath'])) {
@@ -183,7 +232,9 @@ class UserDocsAdmin extends LeftAndMain
             [MissingDocLinkEventHandler::create($this->Link('docs')), 'onDocumentParsed'],
             -100
         );
-        $environment->addExtension(BreadcrumbsExtension::create($this->getBreadcrumbsForSlug($slug)));
+        if ($includeBreadcrumbs) {
+            $environment->addExtension(BreadcrumbsExtension::create($this->getBreadcrumbsForSlug($slug)));
+        }
         $environment->addExtension(RelatedDocsExtension::create($docData));
         $assembler->addToEnvironment($environment, $docData);
         $markdown = $assembler->getMarkdown($docData);

@@ -1,0 +1,47 @@
+import React, { useEffect, useRef, useSyncExternalStore } from 'react';
+import PropTypes from 'prop-types';
+import i18n from 'i18n';
+import { close, getState, open, registerButton, subscribe } from '../../state/userDocsStore';
+import { PANEL_ID } from '../UserDocsPanel/UserDocsPanel';
+
+/**
+ * A button that opens the in-context docs panel at the given doc, or closes the panel if this button opened it.
+ */
+const UserDocsButton = ({ slug, buttonKey }) => {
+  const { isOpen, openerKey } = useSyncExternalStore(subscribe, getState);
+  const buttonRef = useRef(null);
+  const isExpanded = isOpen && openerKey === buttonKey;
+
+  // Let focus come back to this button when the panel closes, if this button opened it
+  useEffect(() => registerButton(buttonKey, buttonRef.current), [buttonKey]);
+  const label = i18n._t('UserDocsAdmin.OpenPanel', 'Help');
+
+  const handleClick = () => {
+    if (isExpanded) {
+      close();
+    } else {
+      open(slug, buttonKey);
+    }
+  };
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      className="btn btn-secondary btn--no-text btn--icon-large font-icon-help-circled userdocs-button"
+      onClick={handleClick}
+      aria-expanded={isExpanded}
+      aria-controls={isExpanded ? PANEL_ID : undefined}
+      aria-label={label}
+      title={label}
+    />
+  );
+};
+
+UserDocsButton.propTypes = {
+  slug: PropTypes.string.isRequired,
+  // Must be the same each time the button is rendered in the same place, and different for each place
+  buttonKey: PropTypes.string.isRequired,
+};
+
+export default UserDocsButton;

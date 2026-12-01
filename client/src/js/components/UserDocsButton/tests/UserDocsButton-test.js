@@ -1,0 +1,74 @@
+/* global test, expect, afterEach */
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import UserDocsButton from '../UserDocsButton';
+import { close, getOpenerElement, getState, open } from '../../../state/userDocsStore';
+
+afterEach(() => {
+  act(() => close());
+});
+
+test('UserDocsButton opens the panel at its doc', () => {
+  render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" />);
+  const button = screen.getByRole('button');
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+
+  fireEvent.click(button);
+
+  expect(getState().isOpen).toBe(true);
+  expect(getState().slug).toBe('pages/page');
+  expect(getOpenerElement()).toBe(button);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(button.getAttribute('aria-controls')).toBe('userdocs-panel');
+});
+
+test('UserDocsButton closes the panel if it opened it', () => {
+  render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" />);
+  const button = screen.getByRole('button');
+  fireEvent.click(button);
+
+  fireEvent.click(button);
+
+  expect(getState().isOpen).toBe(false);
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+});
+
+test('UserDocsButton opens its own doc if another button opened the panel', () => {
+  render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" />);
+  act(() => open('blocks/block_basics'));
+  const button = screen.getByRole('button');
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+
+  fireEvent.click(button);
+
+  expect(getState().slug).toBe('pages/page');
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+});
+
+test('UserDocsButton is not expanded if another button for the same doc opened the panel', () => {
+  render(
+    <>
+      <UserDocsButton slug="pages/page" buttonKey="first" />
+      <UserDocsButton slug="pages/page" buttonKey="second" />
+    </>
+  );
+  const [first, second] = screen.getAllByRole('button');
+
+  fireEvent.click(second);
+
+  expect(first.getAttribute('aria-expanded')).toBe('false');
+  expect(second.getAttribute('aria-expanded')).toBe('true');
+  expect(getOpenerElement()).toBe(second);
+});
+
+test('UserDocsButton that replaces the button that opened the panel is the opener', () => {
+  const { unmount } = render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" />);
+  fireEvent.click(screen.getByRole('button'));
+  unmount();
+
+  render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" />);
+  const replacement = screen.getByRole('button');
+
+  expect(replacement.getAttribute('aria-expanded')).toBe('true');
+  expect(getOpenerElement()).toBe(replacement);
+});

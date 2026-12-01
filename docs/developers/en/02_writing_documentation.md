@@ -84,7 +84,7 @@ A translation or an [override](./overriding_documentation) of a page can leave o
 
 ## Docs for classes
 
-A page can name the classes it documents with the `classes` key in its frontmatter. This is used to link [related docs](#related-docs). The value can be one class name or a list of them, so a page can document classes that aren't related to each other:
+A page can name the classes it documents with the `classes` key in its frontmatter. This is used to show the page from the CMS forms for those classes (see [help in edit forms](#help-in-edit-forms)), and to link [related docs](#related-docs). The value can be one class name or a list of them, so a page can document classes that aren't related to each other:
 
 ```yml
 ---
@@ -112,6 +112,14 @@ primary_for: 'App\Model\Product'
 ```
 
 A class in `primary_for` only has an effect if the page also names it in `classes`. If no page has the class in `primary_for`, the first page in the navigation tree that names the class is the main page. If more than one page has it, the first of those pages in the navigation tree is the main page.
+
+### Help in edit forms
+
+When someone edits a record in the CMS, a help button is shown at the top of the edit form. The button opens a panel that shows the [main page](#main-page-for-a-class) for the class of the record. If no page names that class, the main page for its nearest parent class is used. For example, if no page names `App\PageTypes\NewsPage`, the main page for its parent class `Page` is used, and if no page names `Page` either, the main page for `SiteTree` is used. If no page names the class or any of its parent classes, there is no help button.
+
+The button is only shown to users who can view the user docs section.
+
+Links to other pages of documentation open in the panel. Other links open in a new browser tab, so that changes in the edit form aren't lost.
 
 ## Related docs
 

@@ -4,4 +4,9 @@ module.exports = {
   parserOptions: {
     ecmaVersion: 2020
   },
+  settings: {
+    react: {
+      version: '18'
+    }
+  },
 };

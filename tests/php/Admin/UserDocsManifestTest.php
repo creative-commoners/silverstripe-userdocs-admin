@@ -17,6 +17,7 @@ use SilverStripe\Core\Path;
 use SilverStripe\Dev\SapphireTest;
 use SilverStripe\i18n\i18n;
 use SilverStripe\UserDocs\Admin\UserDocsManifest;
+use SilverStripe\UserDocs\Tests\Admin\UserDocsAdminTest\TestUserDocsManifest;
 use SilverStripe\UserDocs\Tests\DocClasses\BaseRecord;
 use SilverStripe\UserDocs\Tests\DocClasses\ChildRecord;
 use SilverStripe\UserDocs\Tests\DocClasses\OtherRecord;
@@ -1579,6 +1580,97 @@ class UserDocsManifestTest extends SapphireTest
             ],
             $classMap
         );
+    }
+
+    public function testGetLocalisedClassMapFromCache(): void
+    {
+        $builtManifest = new UserDocsManifest();
+        $builtManifest->regenerate([$this->fixturePath('class_map')], true);
+        $expected = $builtManifest->getLocalisedClassMap();
+        // The new manifest has no documentation roots, so it can only get the class map from the cache
+        UserDocsManifest::config()->set('documentation_roots', []);
+
+        $classMap = (new UserDocsManifest())->getLocalisedClassMap();
+
+        $this->assertNotEmpty($expected);
+        $this->assertSame($expected, $classMap);
+    }
+
+    public function testGetLocalisedClassMapWithoutCacheOrInit(): void
+    {
+        $this->setDocumentationRoot('class_map');
+
+        $classMap = (new TestUserDocsManifest())->getLocalisedClassMap();
+
+        $this->assertSame(['records'], $classMap[strtolower(BaseRecord::class)]);
+    }
+
+    public function testGetLocalisedClassMapAfterRegenerate(): void
+    {
+        $manifest = new UserDocsManifest();
+        $manifest->regenerate([$this->fixturePath('class_map')], true);
+        $manifest->getLocalisedClassMap();
+
+        $manifest->regenerate([$this->fixturePath('related_docs')], true);
+
+        // The class map from the old docs isn't used, by this manifest or by others that read the cache
+        UserDocsManifest::config()->set('documentation_roots', []);
+        $expectedSlugs = [
+            'pages/specific',
+            'pages/specific/also_child',
+            'pages/specific/deeper/grand',
+            'tools/child_tool',
+            'tools/off',
+        ];
+        $this->assertSame($expectedSlugs, $manifest->getLocalisedClassMap()[strtolower(ChildRecord::class)]);
+        $this->assertSame(
+            $expectedSlugs,
+            (new UserDocsManifest())->getLocalisedClassMap()[strtolower(ChildRecord::class)]
+        );
+    }
+
+    public function testGetLocalisedClassMapFromOlderManifest(): void
+    {
+        $olderManifest = new UserDocsManifest();
+        $olderManifest->regenerate([$this->fixturePath('class_map')], true);
+        $newerManifest = new UserDocsManifest();
+        $newerManifest->regenerate([$this->fixturePath('related_docs')], true);
+
+        $olderClassMap = $olderManifest->getLocalisedClassMap();
+        $newerClassMap = $newerManifest->getLocalisedClassMap();
+
+        // The class map that the older manifest builds isn't cached as the class map of the newer manifest
+        $this->assertSame(['records'], $olderClassMap[strtolower(BaseRecord::class)]);
+        $this->assertSame(['pages'], $newerClassMap[strtolower(BaseRecord::class)]);
+    }
+
+    public function testGetLocalisedClassMapAfterGenerationIDIsRemovedFromCache(): void
+    {
+        $this->setDocumentationRoot('class_map');
+        $expected = (new TestUserDocsManifest())->getLocalisedClassMap();
+        $cache = Injector::inst()->get(CacheInterface::class . '.userdocsmanifest');
+        $cache->delete('classMapGenerationID');
+
+        (new TestUserDocsManifest())->getLocalisedClassMap();
+
+        // The ID of the cached manifest is used again, so the cached class map can be read without the manifest
+        UserDocsManifest::config()->set('documentation_roots', []);
+        $this->assertSame($expected, (new UserDocsManifest())->getLocalisedClassMap());
+    }
+
+    public function testGetLocalisedClassMapForEachLocale(): void
+    {
+        $manifest = $this->regenerateForModules(['module_high', 'module_low'], 'frontmatter_inheritance');
+
+        $englishClassMap = $manifest->getLocalisedClassMap();
+        i18n::set_locale('fr_FR');
+        $frenchClassMap = $manifest->getLocalisedClassMap();
+
+        // The French translation names a different class
+        $this->assertContains('section/different_classes', $englishClassMap[strtolower(ParentRecord::class)]);
+        $this->assertNotContains('section/different_classes', $englishClassMap[strtolower(OtherRecord::class)]);
+        $this->assertContains('section/different_classes', $frenchClassMap[strtolower(OtherRecord::class)]);
+        $this->assertNotContains('section/different_classes', $frenchClassMap[strtolower(ParentRecord::class)]);
     }
 
     /**

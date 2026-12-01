@@ -10,6 +10,7 @@ use SilverStripe\UserDocs\Admin\UserDocsManifest;
 use SilverStripe\UserDocs\Tests\Admin\UserDocsClassResolverTest\StubUserDocsManifest;
 use SilverStripe\UserDocs\Tests\DocClasses\BaseRecord;
 use SilverStripe\UserDocs\Tests\DocClasses\ChildRecord;
+use SilverStripe\UserDocs\Tests\DocClasses\OtherRecord;
 use SilverStripe\UserDocs\Tests\DocClasses\ParentRecord;
 use SilverStripe\UserDocs\Tests\DocClasses\UnmappedRecord;
 
@@ -42,6 +43,43 @@ class UserDocsClassResolverTest extends SapphireTest
         ]);
 
         $this->assertSame($expected, UserDocsClassResolver::singleton()->getSlugsForClass($class));
+    }
+
+    public static function provideGetSlugForClass(): array
+    {
+        return [
+            'class with docs uses its main doc' => [
+                'class' => ChildRecord::class,
+                'expected' => 'child/primary',
+            ],
+            'class without docs uses its nearest parent class' => [
+                'class' => UnmappedRecord::class,
+                'expected' => 'child/primary',
+            ],
+            'parent classes are skipped until one has docs' => [
+                'class' => ParentRecord::class,
+                'expected' => 'base',
+            ],
+            'class with no docs for it or its parent classes' => [
+                'class' => OtherRecord::class,
+                'expected' => null,
+            ],
+            'class that does not exist' => [
+                'class' => 'Missing\\NotAClass',
+                'expected' => null,
+            ],
+        ];
+    }
+
+    #[DataProvider('provideGetSlugForClass')]
+    public function testGetSlugForClass(string $class, ?string $expected): void
+    {
+        $this->useClassMap([
+            ChildRecord::class => ['child/primary', 'child/other'],
+            BaseRecord::class => ['base'],
+        ]);
+
+        $this->assertSame($expected, UserDocsClassResolver::singleton()->getSlugForClass($class));
     }
 
     public static function provideGetSlugForParentClass(): array

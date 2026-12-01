@@ -170,6 +170,80 @@ class UserDocsAdminTest extends FunctionalTest
         $this->assertSame(404, $response->getStatusCode());
     }
 
+    public function testPanel(): void
+    {
+        $response = $this->get('admin/user-docs/panel/getting_started/nested_section/child_page');
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('application/json', $response->getHeader('Content-Type'));
+        $this->assertSame('nosniff', $response->getHeader('X-Content-Type-Options'));
+        $data = json_decode($response->getBody(), true);
+        $this->assertSame('getting_started/nested_section/child_page', $data['slug']);
+        $this->assertSame('Child page', $data['title']);
+        $this->assertSame('en', $data['lang']);
+        $this->assertStringEndsWith('admin/user-docs/docs/getting_started/nested_section/child_page', $data['link']);
+        // The panel isn't in the docs navigation tree, so the doc has no breadcrumbs
+        $this->assertStringContainsString('<h1 id="userdocs-child-page">', $data['html']);
+        $this->assertStringNotContainsString('breadcrumbs__crumb', $data['html']);
+    }
+
+    public function testPanelWithoutCmsAccess(): void
+    {
+        $this->logInWithPermission('SOME_OTHER_PERMISSION');
+
+        $response = $this->get('admin/user-docs/panel/getting_started/first_page');
+
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertStringNotContainsString('First page', $response->getBody());
+    }
+
+    public static function providePanelMissingDoc(): array
+    {
+        return [
+            'unknown slug' => [
+                'url' => 'admin/user-docs/panel/getting_started/does_not_exist',
+            ],
+            'page without content' => [
+                'url' => 'admin/user-docs/panel/title_only',
+            ],
+            'no slug' => [
+                'url' => 'admin/user-docs/panel',
+            ],
+        ];
+    }
+
+    #[DataProvider('providePanelMissingDoc')]
+    public function testPanelMissingDoc(string $url): void
+    {
+        $response = $this->get($url);
+
+        $this->assertSame(404, $response->getStatusCode());
+    }
+
+    public function testGetClientConfig(): void
+    {
+        $config = UserDocsAdmin::singleton()->getClientConfig();
+
+        $this->assertStringEndsWith('admin/user-docs/docs', $config['docsUrl']);
+        $this->assertStringEndsWith('admin/user-docs/panel', $config['panelUrl']);
+        // The URLs are absolute, so they work from any CMS page
+        $this->assertStringStartsWith('http', $config['docsUrl']);
+        $this->assertStringStartsWith('http', $config['panelUrl']);
+    }
+
+    public function testRenderDocWithoutBreadcrumbs(): void
+    {
+        UserDocsManifest::singleton()->init();
+        $admin = new UserDocsAdmin();
+
+        $withBreadcrumbs = $admin->renderDoc('getting_started/nested_section/child_page');
+        $withoutBreadcrumbs = $admin->renderDoc('getting_started/nested_section/child_page', false);
+
+        $this->assertStringContainsString('breadcrumbs__crumb', $withBreadcrumbs);
+        $this->assertStringNotContainsString('breadcrumbs__crumb', $withoutBreadcrumbs);
+        $this->assertStringContainsString('<h1 id="userdocs-child-page">', $withoutBreadcrumbs);
+    }
+
     public function testRenderDoc(): void
     {
         UserDocsManifest::singleton()->init();

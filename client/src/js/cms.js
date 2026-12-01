@@ -1,4 +1,6 @@
 /* global jQuery, ss */
+import './legacy/UserDocsEntwine';
+
 jQuery.entwine('ss', ($) => {
   // Handle flyout menu functionality and accessibility
   $('.UserDocsAdmin .menu-button').entwine({

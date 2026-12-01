@@ -43,6 +43,12 @@ class UserDocsManifest implements Flushable
     protected const CACHE_KEY = 'manifest';
 
     /**
+     * The cache key for the ID of the current version of the manifest.
+     * Class maps are cached under this ID, so a class map that was built from an older manifest is never used.
+     */
+    private const CLASS_MAP_GENERATION_ID_CACHE_KEY = 'classMapGenerationID';
+
+    /**
      * Matches a composer package name, e.g. "silverstripe/admin"
      * Refer to https://getcomposer.org/doc/04-schema.md#name
      */
@@ -76,6 +82,17 @@ class UserDocsManifest implements Flushable
     ];
 
     private ?CacheInterface $cache = null;
+
+    /**
+     * Whether the manifest data has been built or read from the cache.
+     */
+    private bool $hasManifestData = false;
+
+    /**
+     * The ID of the version of the manifest data that this object has, or null if it doesn't know it.
+     * See getLocalisedClassMap().
+     */
+    private ?string $manifestGenerationID = null;
 
     /**
      * The full set of doc paths.
@@ -181,11 +198,16 @@ class UserDocsManifest implements Flushable
         $this->warnAboutDocsWithoutContent($docData);
         $data = [
             'docData' => $this->sortModulesByPriority($docData),
+            'generationID' => bin2hex(random_bytes(8)),
         ];
         $this->setManifestData($data);
         if ($this->cache) {
             $this->cache->set(static::CACHE_KEY, $data);
         }
+        // Use a new ID for class maps, so that class maps built from the old manifest are never used.
+        // Clearing the cache isn't enough: regenerate() can run without a flush, and a request that read
+        // the old manifest before this can still cache a class map after this.
+        $this->buildCache()?->set(UserDocsManifest::CLASS_MAP_GENERATION_ID_CACHE_KEY, $data['generationID']);
     }
 
     /**
@@ -727,6 +749,8 @@ class UserDocsManifest implements Flushable
      * Get the slugs of the docs that name each class in their frontmatter, for the current locale.
      * Only docs with content are included.
      *
+     * Each class map is cached, so the manifest is only read when the class map for the locale isn't in the cache.
+     *
      * Docs that have the class in "primary_for" come first, and then docs are in the order of the navigation tree.
      * The first doc for a class is its main doc.
      *
@@ -738,6 +762,41 @@ class UserDocsManifest implements Flushable
         if (isset($this->localisedClassMap[$key])) {
             return $this->localisedClassMap[$key];
         }
+        // Get the class map from the cache
+        $cache = $this->buildCache();
+        $generationID = $cache ? $this->getClassMapGenerationID($cache) : null;
+        $classMap = null;
+        if ($cache && $generationID !== null) {
+            $classMap = $cache->get($this->getClassMapCacheKey($generationID, $key));
+        }
+        // Build the class map from the manifest if it isn't in the cache, and cache it
+        if (!is_array($classMap)) {
+            $classMap = $this->buildLocalisedClassMap();
+            // Use the generation ID of the manifest that the class map was built from,
+            // in case the manifest was regenerated since the generation ID was read
+            $generationID = $this->manifestGenerationID ?? $generationID;
+            if ($cache && $generationID !== null) {
+                $cache->set($this->getClassMapCacheKey($generationID, $key), $classMap);
+            }
+        }
+        $this->localisedClassMap[$key] = $classMap;
+        return $classMap;
+    }
+
+    private function getClassMapCacheKey(string $generationID, string $localesKey): string
+    {
+        return 'classMap_' . $generationID . '_' . md5($localesKey);
+    }
+
+    /**
+     * Build the class map for the current locale from the manifest. See getLocalisedClassMap().
+     */
+    private function buildLocalisedClassMap(): array
+    {
+        if (!$this->hasManifestData) {
+            $this->init();
+        }
+        // Get the slugs of the docs for each class, separating the docs that are primary for the class
         $docData = $this->getLocalisedDocData();
         $primarySlugs = [];
         $otherSlugs = [];
@@ -755,12 +814,42 @@ class UserDocsManifest implements Flushable
                 }
             }
         }
+        // Put the slugs of the primary docs first
         $classMap = [];
         foreach (array_keys($primarySlugs + $otherSlugs) as $class) {
             $classMap[$class] = [...($primarySlugs[$class] ?? []), ...($otherSlugs[$class] ?? [])];
         }
-        $this->localisedClassMap[$key] = $classMap;
         return $classMap;
+    }
+
+    /**
+     * Get the ID of the version of the manifest that class maps are cached under.
+     *
+     * If this object already has manifest data, the ID of that data is used, so that a class map built from an older
+     * manifest is never cached under the ID of a newer one. Otherwise the ID of the current manifest comes from the
+     * cache. If the cache doesn't have it, the manifest is read to find it.
+     *
+     * @return string|null The ID, or null if the manifest data has no ID, in which case class maps aren't cached
+     */
+    private function getClassMapGenerationID(CacheInterface $cache): ?string
+    {
+        // Use the ID of the manifest data that this object has
+        if ($this->manifestGenerationID !== null) {
+            return $this->manifestGenerationID;
+        }
+        // Use the ID of the current manifest from the cache
+        $generationID = $cache->get(UserDocsManifest::CLASS_MAP_GENERATION_ID_CACHE_KEY);
+        if (is_string($generationID) && $generationID !== '') {
+            return $generationID;
+        }
+        // Read the manifest to find its ID, and put the ID back in the cache
+        if (!$this->hasManifestData) {
+            $this->init();
+        }
+        if ($this->manifestGenerationID !== null) {
+            $cache->set(UserDocsManifest::CLASS_MAP_GENERATION_ID_CACHE_KEY, $this->manifestGenerationID);
+        }
+        return $this->manifestGenerationID;
     }
 
     /**
@@ -1112,6 +1201,10 @@ class UserDocsManifest implements Flushable
             }
             $this->$property = $value;
         }
+        $this->hasManifestData = $success;
+        // Manifest data cached by an older version of this module has no generation ID
+        $generationID = $data['generationID'] ?? null;
+        $this->manifestGenerationID = (is_string($generationID) && $generationID !== '') ? $generationID : null;
         return $success;
     }
 

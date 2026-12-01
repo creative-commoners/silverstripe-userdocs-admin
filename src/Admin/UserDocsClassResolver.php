@@ -25,6 +25,15 @@ class UserDocsClassResolver
     }
 
     /**
+     * Get the slug of the main doc for the class.
+     * If no doc names the class, the main doc for its nearest parent class that has docs is used.
+     */
+    public function getSlugForClass(string $class): ?string
+    {
+        return $this->getFirstSlug(array_reverse(ClassInfo::ancestry($class)));
+    }
+
+    /**
      * Get the slug of the main doc for the nearest parent class that has docs. The class itself isn't used.
      */
     public function getSlugForParentClass(string $class): ?string
