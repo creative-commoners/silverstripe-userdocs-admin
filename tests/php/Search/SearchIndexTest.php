@@ -37,16 +37,6 @@ use TeamTNT\TNTSearch\TNTSearch;
 
 class SearchIndexTest extends SapphireTest
 {
-    /**
-     * IDs of the pages in StubUserDocsManifest, which are their positions in the sorted slugs
-     */
-    private const array PAGE_IDS = [
-        'formatting' => 1,
-        'loops' => 2,
-        'other' => 3,
-        'template_syntax' => 4,
-    ];
-
     private string $storagePath;
 
     protected function setUp(): void
@@ -439,6 +429,48 @@ class SearchIndexTest extends SapphireTest
         $results = $index->search([SearchForm::DEFAULT_SEARCH_FIELD => 'template syntax']);
 
         $this->assertSame(['loops', 'template_syntax'], array_column($results, 'slug'));
+    }
+
+    public function testSearchSqliteEngine(): void
+    {
+        if (!in_array('sqlite', PDO::getAvailableDrivers())) {
+            $this->markTestSkipped('The pdo_sqlite PHP extension is not installed.');
+        }
+        // SqliteEngine stores document IDs in an INTEGER column, so check that the slugs aren't changed
+        $this->registerTntSearchWithEngine(SqliteEngine::class);
+        $index = SearchIndex::create();
+        $index->init();
+
+        $results = $index->search([SearchForm::DEFAULT_SEARCH_FIELD => 'template syntax']);
+
+        $this->assertSame(['template_syntax', 'loops'], array_column($results, 'slug'));
+        $this->assertSame(
+            'Template syntax Syntax rules Rules for writing templates. Variables Use variables to render data.',
+            $index->createSummary('variables', $results[0]['slug'], false)
+        );
+    }
+
+    public function testSearchPageAddedAfterInit(): void
+    {
+        $index = SearchIndex::create();
+        $index->init();
+        // Add a French page after the English indexes are built, then build the French indexes
+        Injector::inst()->registerService(new StubUserDocsManifest([
+            'fr' => [
+                'nouveau' => [
+                    'title' => 'Nouveau',
+                    'hasContent' => true,
+                    'filePath' => Path::join(__DIR__, 'SearchIndexTest', 'extension.md'),
+                    'slug' => 'nouveau',
+                ],
+            ],
+        ]), UserDocsManifest::class);
+        i18n::set_locale('fr_FR');
+        $index->init();
+
+        $results = $index->search([SearchForm::DEFAULT_SEARCH_FIELD => 'harpsichord']);
+
+        $this->assertSame(['nouveau'], array_column($results, 'slug'));
     }
 
     public static function provideSearchLimit(): array
@@ -996,7 +1028,7 @@ class SearchIndexTest extends SapphireTest
         $index = SearchIndex::create();
         $index->init();
 
-        $summary = $index->createSummary('variables', static::PAGE_IDS['template_syntax'], $highlight);
+        $summary = $index->createSummary('variables', 'template_syntax', $highlight);
 
         $this->assertSame($expected, $summary);
     }
@@ -1006,9 +1038,9 @@ class SearchIndexTest extends SapphireTest
         $this->registerManifestWithExtension();
         $index = SearchIndex::create();
         $index->init();
-        $pageId = $index->search([SearchForm::DEFAULT_SEARCH_FIELD => 'harpsichord'])[0]['id'];
+        $slug = $index->search([SearchForm::DEFAULT_SEARCH_FIELD => 'harpsichord'])[0]['slug'];
 
-        $summary = $index->createSummary('harpsichord', $pageId);
+        $summary = $index->createSummary('harpsichord', $slug);
 
         $this->assertSame('Other Nothing relevant here except shortcuts. Play the <em>harpsichord</em>.', $summary);
     }
@@ -1026,8 +1058,7 @@ class SearchIndexTest extends SapphireTest
         $index->init();
         $this->assertCount(1, $warnings, 'Indexing logs the warning');
 
-        // "extended" is the first of the sorted slugs, so its ID is 1
-        $index->createSummary('shortcuts', 1);
+        $index->createSummary('shortcuts', 'extended');
 
         $this->assertCount(1, $warnings);
     }
@@ -1038,7 +1069,7 @@ class SearchIndexTest extends SapphireTest
         $index = SearchIndex::create();
         $index->init();
 
-        $summary = $index->createSummary('for variables', static::PAGE_IDS['template_syntax']);
+        $summary = $index->createSummary('for variables', 'template_syntax');
 
         $this->assertSame(
             'Template syntax Syntax rules Rules for writing templates. '
@@ -1053,7 +1084,7 @@ class SearchIndexTest extends SapphireTest
         $index = SearchIndex::create();
         $index->init();
 
-        $summary = $index->createSummary('variable', static::PAGE_IDS['template_syntax']);
+        $summary = $index->createSummary('variable', 'template_syntax');
 
         $this->assertSame(
             'Template syntax Syntax rules Rules for writing templates. '
@@ -1067,7 +1098,7 @@ class SearchIndexTest extends SapphireTest
         $index = SearchIndex::create();
         $index->init();
 
-        $summary = $index->createSummary('xylophone', static::PAGE_IDS['formatting']);
+        $summary = $index->createSummary('xylophone', 'formatting');
 
         $this->assertStringContainsString('&lt;% <em>xylophone</em> %&gt;', $summary);
     }
@@ -1077,7 +1108,7 @@ class SearchIndexTest extends SapphireTest
         $index = SearchIndex::create();
         $index->init();
 
-        $this->assertSame('', $index->createSummary('variables', '123'));
+        $this->assertSame('', $index->createSummary('variables', 'missing'));
     }
 
     public function testCreateSummaryMissingFile(): void
@@ -1098,8 +1129,7 @@ class SearchIndexTest extends SapphireTest
         $index->init();
         unlink($filePath);
 
-        // "deleted" is the first of the sorted slugs
-        $this->assertSame('', $index->createSummary('variables', 1));
+        $this->assertSame('', $index->createSummary('variables', 'deleted'));
     }
 
     public function testClearIndexRemovesZoneIndexes(): void

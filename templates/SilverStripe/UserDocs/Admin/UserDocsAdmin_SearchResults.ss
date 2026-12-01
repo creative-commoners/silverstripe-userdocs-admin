@@ -8,7 +8,7 @@
             <% loop $Results %>
                 <li class="search-results__result">
                     <h3 class="search-results__result-heading"><a class="search-results__result-link" href="$Top.DocLink($slug).ATT">$title</a></h3>
-                    <div class="search-results__result-summary">$Top.SearchResultSummary($id)</div>
+                    <div class="search-results__result-summary">$Top.SearchResultSummary($slug)</div>
                     <% if $Top.BreadcrumbsForSlug($slug) %>
                         <div class="search-results__result-breadcrumb">
                             <%t SilverStripe\UserDocs\Admin\UserDocsAdmin.FoundIn 'Found in:' %>

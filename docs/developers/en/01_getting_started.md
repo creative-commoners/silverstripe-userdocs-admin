@@ -34,6 +34,14 @@ The first directory under the registered base directory is for the locale. The d
 
 Each directory directly under the locale directory is the root of a navigation tree. Pages and sections go inside these root directories.
 
+The search index uses the path of each page as its ID, so some names can't be used:
+
+- The name of a root directory must not be a number after its numeric prefix is removed. For example `01_2024` and `6.0` can't be used, but `01_release_2024` can.
+- The names of directories and files must not contain `:`.
+- The path of a page from the locale directory must not be longer than 255 characters. Numeric prefixes and the `.md` extension don't count. For example the path of `01_my_section/01_my_page.md` is `my_section/my_page`.
+
+If a name can't be used, that directory or file and everything in it is skipped, and a warning is logged.
+
 > [!WARNING]
 > You must not have a markdown file directly under the locale directory. You need to define the root node for the navigation tree first by adding a directory under the locale directory, and put your markdown files in there.
 

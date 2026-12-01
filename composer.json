@@ -27,7 +27,7 @@
         "silverstripe/admin": "^3.3",
         "symfony/cache": "^7.1.5",
         "symfony/yaml": "^7.0",
-        "teamtnt/tntsearch": "^5.3"
+        "teamtnt/tntsearch": "^5.4"
     },
     "require-dev": {
         "phpunit/phpunit": "^11.3",

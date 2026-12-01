@@ -382,7 +382,7 @@ class CacheEngine implements EngineInterface
         });
     }
 
-    public function update(int $id, array $document)
+    public function update($id, array $document)
     {
         $this->runInTransaction(function () use ($id, $document) {
             $this->delete($id);
@@ -390,7 +390,7 @@ class CacheEngine implements EngineInterface
         });
     }
 
-    public function saveToIndex(Collection $stems, int $docId)
+    public function saveToIndex(Collection $stems, $docId)
     {
         $this->runInTransaction(function () use ($stems, $docId) {
             $terms = $this->saveWordlist($stems);
@@ -421,7 +421,7 @@ class CacheEngine implements EngineInterface
         return $terms;
     }
 
-    public function saveDoclist(array $terms, int $docId)
+    public function saveDoclist(array $terms, $docId)
     {
         $this->runInTransaction(function () use ($terms, $docId) {
             foreach ($terms as $term => $hits) {
@@ -431,12 +431,12 @@ class CacheEngine implements EngineInterface
         });
     }
 
-    public function saveHitList(array $stems, int $docId, array $termsList)
+    public function saveHitList(array $stems, $docId, array $termsList)
     {
         // Hit positions aren't used for searching, so they aren't stored.
     }
 
-    public function delete(int $documentId)
+    public function delete($documentId)
     {
         $this->runInTransaction(function () use ($documentId) {
             $found = false;

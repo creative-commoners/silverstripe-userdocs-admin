@@ -55,6 +55,12 @@ class UserDocsManifest implements Flushable
     private const UNINHERITED_FRONT_MATTER_KEYS = ['title', 'extends'];
 
     /**
+     * The maximum number of characters in a slug.
+     * MysqlEngine stores document IDs in a VARCHAR(255) column.
+     */
+    private const MAX_SLUG_LENGTH = 255;
+
+    /**
      * Paths to directories that contain user documentation.
      *
      * The key is the path and the value is a boolean which sets if the path is included.
@@ -236,7 +242,7 @@ class UserDocsManifest implements Flushable
                             . ' a module name'
                         );
                     }
-                    if (str_contains((string) $slug, '/')) {
+                    if (str_contains($slug, '/')) {
                         unset($data[$module][$locale][$slug]);
                         continue;
                     }
@@ -453,6 +459,13 @@ class UserDocsManifest implements Flushable
             $this->validateHasRootDir($pathFromLocale);
         }
         $slug = $this->getSlugForPath($pathFromLocale, $isRootDir);
+        $invalidSlugReason = $this->getInvalidSlugReason($slug);
+        if ($invalidSlugReason !== null) {
+            Injector::inst()->get(LoggerInterface::class)->warning(
+                "Documentation at $filePath is skipped, because $invalidSlugReason"
+            );
+            return;
+        }
         $parentSlug = dirname($slug);
         if ($parentSlug === '.') {
             $parentSlug = null;
@@ -493,6 +506,29 @@ class UserDocsManifest implements Flushable
             'rootPathInModule' => ltrim(FilesystemPath::makeRelative($basePath, $moduleObj->getPath()), '/'),
             'pathFromLocale' => $pathFromLocale,
         ];
+    }
+
+    /**
+     * Get the reason why the slug can't be used, or null if it can be used.
+     * The search index uses slugs as document IDs. Search engines change numeric IDs to integers,
+     * RedisEngine uses ":" to separate the parts of its keys, and MysqlEngine limits the length of IDs.
+     * Only a root slug can be numeric, so a numeric root makes all slugs in that root invalid.
+     */
+    private function getInvalidSlugReason(string $slug): ?string
+    {
+        if (str_contains($slug, ':')) {
+            return 'its path contains ":"';
+        }
+        if (mb_strlen($slug) > UserDocsManifest::MAX_SLUG_LENGTH) {
+            return sprintf(
+                'its path is longer than %d characters without numeric prefixes and the file extension',
+                UserDocsManifest::MAX_SLUG_LENGTH
+            );
+        }
+        if (is_numeric(explode('/', $slug)[0])) {
+            return 'the name of its root folder is a number';
+        }
+        return null;
     }
 
     /**
@@ -853,8 +889,6 @@ class UserDocsManifest implements Flushable
         $roots = [];
         $childrenByParent = [];
         foreach ($docData as $slug => $docDatum) {
-            // PHP makes numeric slugs like "2024" into int array keys
-            $slug = (string) $slug;
             if ($docDatum['parentSlug'] === null) {
                 $roots[] = $slug;
             } else {
@@ -867,7 +901,7 @@ class UserDocsManifest implements Flushable
         }
         // A doc whose parent has no doc data isn't in the tree
         foreach (array_keys($docData) as $slug) {
-            $slugs[(string) $slug] ??= (string) $slug;
+            $slugs[$slug] ??= $slug;
         }
         return array_values($slugs);
     }
@@ -1092,8 +1126,6 @@ class UserDocsManifest implements Flushable
         $roots = [];
         $childrenByParent = [];
         foreach ($docData as $slug => $docDatum) {
-            // PHP makes numeric slugs like "2024" into int array keys
-            $slug = (string) $slug;
             $roots[explode('/', $slug)[0]] = true;
             if (str_contains($slug, '/')) {
                 $childrenByParent[$docDatum['parentSlug']][] = $docDatum;
@@ -1102,7 +1134,7 @@ class UserDocsManifest implements Flushable
         $treeData = [];
         foreach (array_keys($roots) as $root) {
             $node = $this->getTreeNode($docData[$root]);
-            $children = $this->collateTreeChildren((string) $root, $childrenByParent);
+            $children = $this->collateTreeChildren($root, $childrenByParent);
             if (!empty($children)) {
                 $node['children'] = $children;
             }

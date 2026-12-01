@@ -144,13 +144,11 @@ class SearchIndex implements Flushable
      * Details about the indexes that have been built.
      * "locales" are the locales that have indexes, and "checkedLocales" are all locales that init() has
      * processed, including locales with no content to index.
-     * "slugs" are the sorted slugs of all pages when indexing started. The ID of a page is its position + 1.
      */
     private array $indexMap = [
         'locales' => [],
         'checkedLocales' => [],
         'zones' => [],
-        'slugs' => [],
     ];
 
     /**
@@ -159,11 +157,6 @@ class SearchIndex implements Flushable
      * e.g. ['publish' => ['published', 'publish', 'publishing'], 'add' => ['add', 'added', 'adding']]
      */
     private array $indexedStemVariants = [];
-
-    /**
-     * Page IDs keyed by page slug, built from the index map when first needed.
-     */
-    private array $pageIdsBySlug = [];
 
     /**
      * @inheritDoc
@@ -214,10 +207,6 @@ class SearchIndex implements Flushable
         $this->removeMissingIndexes();
         // getIndexMap() would reload the cache if removing missing indexes left no checked locales
         $indexMap = $this->indexMap;
-        if (empty($indexMap['slugs'])) {
-            $this->indexMap['slugs'] = $this->getAllSlugs();
-            $this->pageIdsBySlug = [];
-        }
         $weightedZones = array_keys($this->getZoneWeights());
         foreach (UserDocsManifest::getLocalePriority() as $locale) {
             if (in_array($locale, $indexMap['checkedLocales'])) {
@@ -321,15 +310,13 @@ class SearchIndex implements Flushable
     }
 
     /**
-     * Get an HTML summary of the page with the given ID, showing where its text matches the query.
+     * Get an HTML summary of the page with the given slug, showing where its text matches the query.
      * Returns an empty string if the page or its file can't be found.
-     *
-     * @param int $id The "id" of a result from search()
      */
-    public function createSummary(string $query, int $id, bool $highlight = true): string
+    public function createSummary(string $query, string $slug, bool $highlight = true): string
     {
-        $locale = $this->getEffectiveLocale($id);
-        $pageData = $locale ? $this->getPageData($id, $locale) : null;
+        $locale = $this->getEffectiveLocale($slug);
+        $pageData = $locale ? $this->getPageData($slug, $locale) : null;
         if (!$pageData) {
             return '';
         }
@@ -342,9 +329,7 @@ class SearchIndex implements Flushable
         // Prevcount uses 1/6 ratio of snippet length as recommended by the tntsearch docs
         $snippetLength = static::config()->get('summary_length');
         $prevCount = (int) ($snippetLength / 6);
-        // We need to suppress warnings because the snippet method often results in a deprecation warning.
-        // See https://github.com/teamtnt/tntsearch/issues/370
-        $summary = @$this->getTntSearch()->snippet($query, $text, $snippetLength, $prevCount);
+        $summary = $this->getTntSearch()->snippet($query, $text, $snippetLength, $prevCount);
         // The text can contain HTML characters from code and entities, so escape it before adding highlight tags.
         $summary = htmlspecialchars($summary, ENT_NOQUOTES);
         if ($highlight) {
@@ -373,10 +358,8 @@ class SearchIndex implements Flushable
             'locales' => [],
             'checkedLocales' => [],
             'zones' => [],
-            'slugs' => [],
         ];
         $this->indexedStemVariants = [];
-        $this->pageIdsBySlug = [];
     }
 
     /**
@@ -416,15 +399,11 @@ class SearchIndex implements Flushable
      * Only the module that the manifest uses for the page in the current locale can serve it,
      * so a translation from a module with a lower priority doesn't hide an override.
      */
-    protected function getEffectiveLocale(int $pageId): ?string
+    protected function getEffectiveLocale(string $slug): ?string
     {
-        $slug = $this->getIndexMap()['slugs'][$pageId - 1] ?? null;
-        if ($slug === null) {
-            return null;
-        }
         $module = UserDocsManifest::singleton()->getLocalisedDocData()[$slug]['module'] ?? null;
         foreach (UserDocsManifest::getLocalePriority() as $locale) {
-            $pageData = $this->getPageData($pageId, $locale);
+            $pageData = $this->getPageData($slug, $locale);
             if ($pageData && ($pageData['module'] ?? null) === $module) {
                 return $locale;
             }
@@ -433,46 +412,12 @@ class SearchIndex implements Flushable
     }
 
     /**
-     * Get the ID of the page with the given slug, or null if the page wasn't in the manifest when indexing started.
-     * tntsearch needs int IDs, and the ID must be the same in all locales for the same slug.
-     */
-    private function getPageId(string $slug): ?int
-    {
-        if (empty($this->pageIdsBySlug)) {
-            foreach ($this->getIndexMap()['slugs'] ?? [] as $position => $pageSlug) {
-                $this->pageIdsBySlug[$pageSlug] = $position + 1;
-            }
-        }
-        return $this->pageIdsBySlug[$slug] ?? null;
-    }
-
-    /**
-     * Get the unique slugs of the pages in all locales, sorted so that page IDs don't depend on locale order.
-     *
-     * @return string[]
-     */
-    private function getAllSlugs(): array
-    {
-        $slugs = [];
-        foreach (UserDocsManifest::singleton()->getDocData() as $localeData) {
-            foreach (array_keys($localeData) as $slug) {
-                $slugs[$slug] = true;
-            }
-        }
-        // Numeric slugs are int array keys
-        $slugs = array_map('strval', array_keys($slugs));
-        sort($slugs, SORT_STRING);
-        return $slugs;
-    }
-
-    /**
-     * Get the manifest data for the page with the given ID in the given locale.
+     * Get the manifest data for the page with the given slug in the given locale.
      * Returns null if that locale has no indexable version of the page.
      */
-    private function getPageData(int $pageId, string $locale): ?array
+    private function getPageData(string $slug, string $locale): ?array
     {
-        $slug = $this->getIndexMap()['slugs'][$pageId - 1] ?? null;
-        $docDatum = $slug !== null ? UserDocsManifest::singleton()->getDocData($locale)[$slug] ?? null : null;
+        $docDatum = UserDocsManifest::singleton()->getDocData($locale)[$slug] ?? null;
         if (!$docDatum || !$this->isIndexable($docDatum)) {
             return null;
         }
@@ -495,10 +440,8 @@ class SearchIndex implements Flushable
                 // Warnings etc for these are handled elsewhere.
                 continue;
             }
-            $id = $this->getPageId($docDatum['slug']);
-            if ($id === null) {
-                continue;
-            }
+            // Use the slug as the document ID, because it is the same in all locales
+            $id = $docDatum['slug'];
             [$bodyText, $textByZone] = $this->getTextForPage($docDatum, $zones);
             $contentRows[] = [
                 'id' => $id,
@@ -557,10 +500,7 @@ class SearchIndex implements Flushable
                 'locales' => [],
                 'checkedLocales' => [],
                 'zones' => [],
-                'slugs' => [],
             ]);
-            // Page IDs come from the slugs in the map
-            $this->pageIdsBySlug = [];
         }
         return $this->indexMap;
     }
@@ -866,7 +806,7 @@ class SearchIndex implements Flushable
     }
 
     /**
-     * Search the indexes for all locales in the locale priority, keyed by page ID.
+     * Search the indexes for all locales in the locale priority, keyed by page slug.
      * Each page is only found in its effective locale.
      * See searchLocale() for the $zones and $includeBody parameters.
      */
@@ -874,20 +814,20 @@ class SearchIndex implements Flushable
     {
         $results = [];
         foreach ($this->getIndexedLocalesInPriority() as $priorityIndex => $locale) {
-            foreach ($this->searchLocale($query, $locale, $zones, $includeBody) as $pageId => $score) {
+            foreach ($this->searchLocale($query, $locale, $zones, $includeBody) as $slug => $score) {
                 // 1. Skip if already captured by a higher-priority locale in this search
-                if (isset($results[$pageId])) {
+                if (isset($results[$slug])) {
                     continue;
                 }
 
                 // 2. CRUCIAL: Result Shadowing Check
                 // If this page was found in 'en', but has a 'fr' version,
                 // its effective locale is 'fr'. It MUST NOT appear as an English result.
-                if ($this->getEffectiveLocale($pageId) !== $locale) {
+                if ($this->getEffectiveLocale($slug) !== $locale) {
                     continue;
                 }
 
-                $results[$pageId] = $this->createResult($pageId, $locale, $priorityIndex, $score);
+                $results[$slug] = $this->createResult($slug, $locale, $priorityIndex, $score);
             }
         }
         return $results;
@@ -959,7 +899,7 @@ class SearchIndex implements Flushable
 
     /**
      * Search the indexes for the given locale.
-     * Returns the score of each matching page keyed by page ID, highest first.
+     * Returns the score of each matching page keyed by page slug, highest first.
      * Matches in weighted zones add to the body text score.
      *
      * @param null|array $zones The specific zone(s) to search. If null, all zones will
@@ -989,8 +929,8 @@ class SearchIndex implements Flushable
                 continue;
             }
             $tnt->selectIndex($this->getIndexName($locale, $zone));
-            foreach ($tnt->search($query)['docScores'] as $pageId => $score) {
-                $scores[$pageId] = ($scores[$pageId] ?? 0) + $score * ($zoneWeights[$zone] ?? 1);
+            foreach ($tnt->search($query)['docScores'] as $slug => $score) {
+                $scores[$slug] = ($scores[$slug] ?? 0) + $score * ($zoneWeights[$zone] ?? 1);
             }
         }
         arsort($scores);
@@ -998,7 +938,7 @@ class SearchIndex implements Flushable
     }
 
     /**
-     * Get the pages whose title contains any word in the query, keyed by page ID.
+     * Get the pages whose title contains any word in the query, keyed by page slug.
      * Each page is only found in its effective locale, and its score is the number of words that match.
      * Use this to filter by title when titles are not indexed separately.
      */
@@ -1010,18 +950,14 @@ class SearchIndex implements Flushable
             // Compare stems, so that word forms match in the same way as in the indexes.
             $queryStems = $this->getStems($this->tokenize($query, $locale), $locale);
             foreach (UserDocsManifest::singleton()->getDocData($locale) as $docDatum) {
-                $pageId = $this->getPageId($docDatum['slug']);
-                if (
-                    $pageId === null
-                    || isset($results[$pageId])
-                    || $this->getEffectiveLocale($pageId) !== $locale
-                ) {
+                $slug = $docDatum['slug'];
+                if (isset($results[$slug]) || $this->getEffectiveLocale($slug) !== $locale) {
                     continue;
                 }
                 $titleStems = $this->getStems($this->getTntSearch()->breakIntoTokens($docDatum['title']), $locale);
                 $score = count(array_filter($queryStems, fn($stem) => in_array($stem, $titleStems)));
                 if ($score > 0) {
-                    $results[$pageId] = $this->createResult($pageId, $locale, $priorityIndex, $score);
+                    $results[$slug] = $this->createResult($slug, $locale, $priorityIndex, $score);
                 }
             }
         }
@@ -1029,15 +965,14 @@ class SearchIndex implements Flushable
     }
 
     /**
-     * Create a search result for the page with the given ID in its effective locale.
+     * Create a search result for the page with the given slug in its effective locale.
      *
      * @param int $priorityIndex The position of the locale in the locale priority
      */
-    private function createResult(int $pageId, string $locale, int $priorityIndex, float $score): array
+    private function createResult(string $slug, string $locale, int $priorityIndex, float $score): array
     {
-        $pageMeta = $this->getPageData($pageId, $locale);
+        $pageMeta = $this->getPageData($slug, $locale);
         return [
-            'id' => $pageId,
             'title' => $pageMeta['title'],
             'slug' => $pageMeta['slug'],
             'matched_locale' => $locale,

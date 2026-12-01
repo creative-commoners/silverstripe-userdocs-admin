@@ -37,7 +37,7 @@ class StubEngine implements EngineInterface, TestOnly
     {
     }
 
-    public function saveToIndex(Collection $stems, int $docId)
+    public function saveToIndex(Collection $stems, $docId)
     {
     }
 
@@ -49,15 +49,15 @@ class StubEngine implements EngineInterface, TestOnly
     {
     }
 
-    public function saveDoclist(array $terms, int $docId)
+    public function saveDoclist(array $terms, $docId)
     {
     }
 
-    public function saveHitList(array $stems, int $docId, array $termsList)
+    public function saveHitList(array $stems, $docId, array $termsList)
     {
     }
 
-    public function delete(int $documentId)
+    public function delete($documentId)
     {
     }
 

@@ -2,6 +2,7 @@
 
 namespace SilverStripe\UserDocs\Tests\Admin;
 
+use ArrayObject;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -23,6 +24,7 @@ use SilverStripe\UserDocs\Tests\DocClasses\ParentRecord;
 use SilverStripe\UserDocs\Tests\ExtensionModulesTrait;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Psr16Cache;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Filesystem\Path as FilesystemPath;
 
 class UserDocsManifestTest extends SapphireTest
@@ -515,60 +517,96 @@ class UserDocsManifestTest extends SapphireTest
         $this->assertSame(['some_page'], array_keys($root['children']));
     }
 
-    public function testGetLocalisedTreeDataWithNumericRoot(): void
+    public function testRegenerateSkipsNumericRoots(): void
     {
+        $warnings = $this->captureWarnings();
+        $fixturePath = $this->fixturePath('invalid_slugs/en');
         $manifest = new UserDocsManifest();
-        $manifest->regenerate([$this->fixturePath('numeric_root')], true);
 
-        $this->assertSame([
-            'slug' => '2024',
-            'title' => '2024',
-            'isIndex' => true,
-            'hasContent' => true,
-            'children' => [
-                'release_notes' => [
-                    'slug' => '2024/release_notes',
-                    'title' => 'Release notes',
-                    'isIndex' => false,
-                    'hasContent' => true,
-                ],
-            ],
-        ], $manifest->getLocalisedTreeData()['2024']);
+        $manifest->regenerate([$this->fixturePath('invalid_slugs')], true);
+
+        // Only root folder names that are numbers are invalid. Numbers in other names are valid.
+        $this->assertSame(['release_2024', 'release_2024/2024'], array_keys($manifest->getDocData('en')));
+        // All docs in a numeric root are skipped, also docs in a root without an index file
+        $skippedFiles = [
+            '01_0/some_page.md',
+            '01_2024/index.md',
+            '01_2024/01_release_notes.md',
+            '10/index.md',
+            '10.0/index.md',
+            '1e1/index.md',
+        ];
+        $expectedWarnings = [];
+        foreach ($skippedFiles as $file) {
+            $filePath = Path::join($fixturePath, $file);
+            $expectedWarnings[] = "Documentation at $filePath is skipped,"
+                . ' because the name of its root folder is a number';
+        }
+        $this->assertEqualsCanonicalizing($expectedWarnings, $warnings->getArrayCopy());
     }
 
-    public function testGetLocalisedTreeDataWithNumericRootSlugs(): void
+    public static function provideRegenerateInvalidPaths(): array
     {
-        // PHP compares numeric strings by value, so "10.0" and "1e1" are equal in a loose comparison.
-        // PHP also changes the "10" slug to an int when it's used as an array key.
-        $manifest = new UserDocsManifest();
-        $manifest->regenerate([$this->fixturePath('numeric_roots')], true);
-        $tree = $manifest->getLocalisedTreeData();
-
-        $this->assertSame('Ten', $tree['10']['title'] ?? null);
-        $this->assertSame('Ten point zero', $tree['10.0']['title'] ?? null);
-        $this->assertSame('One e one', $tree['1e1']['title'] ?? null);
+        // Paths are relative to the "release_2024" root, whose slug has 13 characters with the "/"
+        return [
+            'colon' => [
+                'path' => '02_a:b.md',
+                'slug' => 'release_2024/a:b',
+                'expectedReason' => 'its path contains ":"',
+            ],
+            'slug longer than 255 characters' => [
+                'path' => '03_' . str_repeat('a', 200) . '/01_' . str_repeat('b', 42) . '.md',
+                'slug' => 'release_2024/' . str_repeat('a', 200) . '/' . str_repeat('b', 42),
+                'expectedReason' => 'its path is longer than 255 characters'
+                    . ' without numeric prefixes and the file extension',
+            ],
+            // Numeric prefixes and the file extension aren't part of the slug
+            'slug of 255 characters' => [
+                'path' => '03_' . str_repeat('a', 200) . '/01_' . str_repeat('b', 41) . '.md',
+                'slug' => 'release_2024/' . str_repeat('a', 200) . '/' . str_repeat('b', 41),
+                'expectedReason' => null,
+            ],
+            // The length is in characters, not bytes
+            'slug of 255 multibyte characters' => [
+                'path' => '03_' . str_repeat('a', 200) . '/01_' . str_repeat('é', 41) . '.md',
+                'slug' => 'release_2024/' . str_repeat('a', 200) . '/' . str_repeat('é', 41),
+                'expectedReason' => null,
+            ],
+        ];
     }
 
-    public function testGetLocalisedTreeDataWithZeroRoot(): void
+    #[DataProvider('provideRegenerateInvalidPaths')]
+    public function testRegenerateInvalidPaths(string $path, string $slug, ?string $expectedReason): void
     {
-        // "0" is falsy, but the root must still be registered when it has no index
-        $manifest = new UserDocsManifest();
-        $manifest->regenerate([$this->fixturePath('zero_root')], true);
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Windows doesn\'t allow ":" in file names or long paths by default.');
+        }
+        $warnings = $this->captureWarnings();
+        // Make the files when the test runs, because files with these paths can't be checked out on Windows
+        $rootPath = $this->fixturePath('invalid_slugs/en/02_release_2024');
+        $filePath = Path::join($rootPath, $path);
+        $filesystem = new Filesystem();
+        $filesystem->dumpFile($filePath, "# Page\n\nContent.\n");
+        try {
+            $manifest = new UserDocsManifest();
+            $manifest->regenerate([$this->fixturePath('invalid_slugs')], true);
+        } finally {
+            $filesystem->remove(Path::join($rootPath, explode('/', $path)[0]));
+        }
 
-        $this->assertSame([
-            'slug' => '0',
-            'title' => '0',
-            'isIndex' => false,
-            'hasContent' => false,
-            'children' => [
-                'some_page' => [
-                    'slug' => '0/some_page',
-                    'title' => 'Some page',
-                    'isIndex' => false,
-                    'hasContent' => true,
-                ],
-            ],
-        ], $manifest->getLocalisedTreeData()['0'] ?? null);
+        if ($expectedReason === null) {
+            $this->assertArrayHasKey($slug, $manifest->getDocData('en'));
+            $this->assertEmpty(array_filter(
+                $warnings->getArrayCopy(),
+                fn (string $warning) => str_starts_with($warning, "Documentation at $filePath ")
+            ));
+        } else {
+            $this->assertArrayNotHasKey($slug, $manifest->getDocData('en'));
+            $this->assertContains(
+                "Documentation at $filePath is skipped, because $expectedReason",
+                $warnings->getArrayCopy()
+            );
+        }
     }
 
     public static function provideGetLocalisedTreeDataSortOrder(): array
@@ -1628,6 +1666,20 @@ class UserDocsManifestTest extends SapphireTest
     private function extensionDocPath(string $moduleName, string $fileName, string $locale = 'en'): string
     {
         return $this->getExtensionModulePath($moduleName) . "/docs/$locale/01_section/$fileName";
+    }
+
+    /**
+     * Register a logger that adds each warning to the returned list
+     */
+    private function captureWarnings(): ArrayObject
+    {
+        $warnings = new ArrayObject();
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('warning')->willReturnCallback(function (string $message) use ($warnings) {
+            $warnings->append($message);
+        });
+        Injector::inst()->registerService($logger, LoggerInterface::class);
+        return $warnings;
     }
 
     private function fixturePath(string $path): string

@@ -393,7 +393,7 @@ class UserDocsAdmin extends LeftAndMain
         );
     }
 
-    public function getSearchResultSummary(int $indexId): DBHTMLText|string
+    public function getSearchResultSummary(string $slug): DBHTMLText|string
     {
         $query = $this->getSearchQuery(SearchForm::DEFAULT_SEARCH_FIELD);
         if (!is_string($query)) {
@@ -401,7 +401,7 @@ class UserDocsAdmin extends LeftAndMain
         }
         return DBField::create_field(
             'HTMLFragment',
-            SearchIndex::singleton()->createSummary($query, $indexId)
+            SearchIndex::singleton()->createSummary($query, $slug)
         );
     }
 

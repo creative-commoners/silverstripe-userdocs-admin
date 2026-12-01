@@ -705,6 +705,16 @@ class UserDocsAdminTest extends FunctionalTest
         ]), $response->getBody());
     }
 
+    public function testGetSearchResultsSummary(): void
+    {
+        $response = $this->get('admin/user-docs?q[terms]=details');
+
+        $this->assertMatchesRegularExpression(
+            '#<div class="search-results__result-summary">[^<]*<em>details</em>#i',
+            $response->getBody()
+        );
+    }
+
     public function testGetSearchResultsRootPageBreadcrumbs(): void
     {
         $this->useSpecialCharsFixtures();

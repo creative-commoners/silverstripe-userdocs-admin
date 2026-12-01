@@ -70,12 +70,6 @@ class RelatedDocsExtensionTest extends SapphireTest
                     'pages/specific',
                 ],
             ],
-            'parent doc with a slug of 0' => [
-                'slug' => '0/child',
-                'expected' => [
-                    '0',
-                ],
-            ],
         ];
     }
 
