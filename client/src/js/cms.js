@@ -1,23 +1,86 @@
-/* global jQuery, ss */
+/* global jQuery, ss, document, ResizeObserver */
 import './legacy/UserDocsEntwine';
+import { getElementsOutside, setInert } from './lib/inertOutside';
+
+// The state of each flyout menu, keyed by the menu element.
+// jQuery removes the data of an element when the element is replaced, so entwine properties
+// can't be used to find the inert elements again when the menu is removed.
+const flyoutMenus = new WeakMap();
 
 jQuery.entwine('ss', ($) => {
   // Handle flyout menu functionality and accessibility
   $('.UserDocsAdmin .menu-button').entwine({
     onclick() {
-      const flyoutPanelId = this.attr('aria-controls');
-      const flyoutPanel = $(`#${flyoutPanelId}`);
-      flyoutPanel.toggleClass('flyout-menu__open');
-
+      const flyoutPanel = $(`#${this.attr('aria-controls')}`);
       if (flyoutPanel.hasClass('flyout-menu__open')) {
-        // Add the tree the first time the flyout opens
-        const treeTemplate = flyoutPanel.find('template.flyout-menu__tree-template');
-        if (treeTemplate.length) {
-          treeTemplate.replaceWith(treeTemplate.prop('content').cloneNode(true));
-        }
-        $('.UserDocsAdmin .menu-button--close').focus();
+        flyoutPanel.closeMenu();
       } else {
-        $('.UserDocsAdmin .menu-button--open').focus();
+        flyoutPanel.openMenu();
+      }
+    },
+  });
+  // While the menu is open, the rest of the CMS is inert
+  $('.UserDocsAdmin .flyout-menu').entwine({
+    onadd() {
+      this._super();
+      // The menu is hidden when the window gets wide enough to show the tree beside the docs
+      const observer = new ResizeObserver(() => this.closeIfHidden());
+      observer.observe(this[0]);
+      flyoutMenus.set(this[0], { observer, outside: [] });
+    },
+    onremove() {
+      const menu = flyoutMenus.get(this[0]);
+      if (menu) {
+        menu.observer.disconnect();
+        setInert(menu.outside, false);
+        flyoutMenus.delete(this[0]);
+      }
+      this._super();
+    },
+    openMenu() {
+      this.addClass('flyout-menu__open');
+      // Add the tree the first time the flyout opens
+      const treeTemplate = this.find('template.flyout-menu__tree-template');
+      if (treeTemplate.length) {
+        treeTemplate.replaceWith(treeTemplate.prop('content').cloneNode(true));
+      }
+      const menu = flyoutMenus.get(this[0]);
+      if (menu) {
+        menu.outside = getElementsOutside(this[0]);
+        setInert(menu.outside, true);
+      }
+      $('.UserDocsAdmin .menu-button--close').focus();
+    },
+    closeMenu() {
+      // The menu button can only get focus after it stops being inert
+      this.releaseMenu();
+      $('.UserDocsAdmin .menu-button--open').focus();
+    },
+    /**
+     * Close the menu if it is open but hidden, because the tree now shows beside the docs.
+     * Focus moves to that tree if the hidden menu had focus.
+     */
+    closeIfHidden() {
+      if (!this.hasClass('flyout-menu__open') || this[0].getClientRects().length > 0) {
+        return;
+      }
+      // The browser moves focus to the body when the element with focus is hidden
+      const { activeElement } = document;
+      const hadFocus = !activeElement || activeElement === document.body || this[0].contains(activeElement);
+      this.releaseMenu();
+      if (hadFocus) {
+        const tree = this.closest('.cms-content').find('.cms-content-tools .cms-tree-view-sidebar');
+        const node = tree.find('[tabindex="0"]').first();
+        (node.length ? node : tree).focus();
+      }
+    },
+    /** Close the menu and make the rest of the CMS usable again, without moving focus */
+    releaseMenu() {
+      this.removeClass('flyout-menu__open');
+      const menu = flyoutMenus.get(this[0]);
+      if (menu) {
+        setInert(menu.outside, false);
+        menu.outside = [];
       }
     },
   });
@@ -37,8 +100,7 @@ jQuery.entwine('ss', ($) => {
     /** Close the menu */
     handleEvent(e) {
       e.preventDefault();
-      this.removeClass('flyout-menu__open');
-      $('.UserDocsAdmin .menu-button--open').focus();
+      this.closeMenu();
     }
   });
   $('.UserDocsAdmin .menu-button--close').entwine({
