@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import PropTypes from 'prop-types';
-import i18n from 'i18n';
 import { close, getState, open, registerButton, subscribe } from '../../state/userDocsStore';
 import { PANEL_ID } from '../UserDocsPanel/UserDocsPanel';
+import { getSectionConfig } from '../../lib/docUrls';
 
 /**
  * A button that opens the in-context docs panel at the given doc, or closes the panel if this button opened it.
@@ -14,7 +14,8 @@ const UserDocsButton = ({ slug, buttonKey }) => {
 
   // Let focus come back to this button when the panel closes, if this button opened it
   useEffect(() => registerButton(buttonKey, buttonRef.current), [buttonKey]);
-  const label = i18n._t('UserDocsAdmin.OpenPanel', 'Help');
+  // Use the same label as the user docs section in the CMS menu
+  const label = getSectionConfig().menuTitle;
 
   const handleClick = () => {
     if (isExpanded) {

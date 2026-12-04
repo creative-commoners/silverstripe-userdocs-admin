@@ -13,7 +13,7 @@ import {
   navigate,
   subscribe,
 } from '../../state/userDocsStore';
-import { encodeSlug, getDocTarget, getSectionUrls } from '../../lib/docUrls';
+import { encodeSlug, getDocTarget, getSectionConfig, getSectionUrls } from '../../lib/docUrls';
 import { showLoginDialog } from '../../lib/loginDialog';
 
 export const PANEL_ID = 'userdocs-panel';
@@ -352,8 +352,10 @@ const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDia
 
   const backLabel = i18n._t('UserDocsAdmin.PanelBack', 'Back');
   const backToStartLabel = i18n._t('UserDocsAdmin.PanelBackToStart', 'Back to start');
-  const closeLabel = i18n._t('UserDocsAdmin.PanelClose', 'Close user docs');
-  const panelLabel = i18n._t('UserDocsAdmin.PanelLabel', 'User docs');
+  // Name the user docs in the same way as the user docs section in the CMS menu
+  const { menuTitle } = getSectionConfig();
+  const closeLabel = i18n.inject(i18n._t('UserDocsAdmin.PanelClose', 'Close {title}'), { title: menuTitle });
+  const openLabel = i18n.inject(i18n._t('UserDocsAdmin.PanelOpenUserDocs', 'Open {title}'), { title: menuTitle });
 
   const renderBody = () => {
     if (loadError) {
@@ -400,7 +402,7 @@ const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDia
     >
       <div className="userdocs-panel__header">
         <h2 id={`${PANEL_ID}-title`} className="visually-hidden">
-          {doc ? doc.title : panelLabel}
+          {doc ? doc.title : menuTitle}
         </h2>
         <Button
           icon="left-open-big"
@@ -431,7 +433,7 @@ const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDia
               rel="noopener noreferrer"
             >
               <span className="btn__title userdocs-panel__compact-label">
-                {i18n._t('UserDocsAdmin.PanelOpenUserDocs', 'Open user docs')}
+                {openLabel}
               </span>
             </Button>
           )}

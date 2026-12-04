@@ -1,8 +1,14 @@
-/* global test, expect, afterEach */
+/* global jest, test, expect, afterEach */
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import UserDocsButton from '../UserDocsButton';
 import { close, getOpenerElement, getState, open } from '../../../state/userDocsStore';
+
+jest.mock('lib/Config', () => ({
+  getSection: () => ({
+    menuTitle: 'Help centre',
+  }),
+}));
 
 afterEach(() => {
   act(() => close());
@@ -71,4 +77,11 @@ test('UserDocsButton that replaces the button that opened the panel is the opene
 
   expect(replacement.getAttribute('aria-expanded')).toBe('true');
   expect(getOpenerElement()).toBe(replacement);
+});
+
+test('UserDocsButton has the same label as the user docs section in the CMS menu', () => {
+  render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" />);
+  const button = screen.getByRole('button', { name: 'Help centre' });
+
+  expect(button.getAttribute('title')).toBe('Help centre');
 });
