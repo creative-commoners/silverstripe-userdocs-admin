@@ -13,6 +13,7 @@ jest.mock('lib/Config', () => ({
   getSection: () => ({
     docsUrl: 'http://localhost/admin/user-docs/docs',
     panelUrl: 'http://localhost/admin/user-docs/panel',
+    menuTitle: 'Help centre',
   }),
 }));
 
@@ -103,7 +104,7 @@ test('UserDocsPanel shows the doc it is opened at, and moves focus to its title'
   expect(document.activeElement).toBe(screen.getByText('Page', { selector: 'h1' }));
   expect(getAnnouncement()).toBe('');
   expect(screen.getByRole('complementary', { name: 'Page' })).not.toBeNull();
-  const openLink = screen.getByText('Open user docs').closest('a');
+  const openLink = screen.getByText('Open Help centre').closest('a');
   expect(openLink.getAttribute('href')).toBe(DOCS['pages/page'].link);
   expect(openLink.getAttribute('target')).toBe('_blank');
   expect(screen.getByRole('button', { name: 'Back' }).disabled).toBe(true);
@@ -115,7 +116,7 @@ test('UserDocsPanel shows a message while the doc loads, with focus on the panel
   act(() => open('pages/page'));
 
   expect(screen.getByText('Loading...').getAttribute('role')).toBe('status');
-  expect(document.activeElement).toBe(screen.getByRole('complementary'));
+  expect(document.activeElement).toBe(screen.getByRole('complementary', { name: 'Help centre' }));
 });
 
 test('UserDocsPanel leaves focus where the user moved it while the doc loaded', async () => {
@@ -310,7 +311,7 @@ test('UserDocsPanel makes the element a link goes to focusable until it loses fo
   fireEvent.click(screen.getByText('Jump'));
   expect(heading.getAttribute('tabindex')).toBe('-1');
 
-  screen.getByLabelText('Close user docs').focus();
+  screen.getByLabelText('Close Help centre').focus();
   expect(heading.hasAttribute('tabindex')).toBe(false);
 });
 
@@ -416,7 +417,7 @@ test('UserDocsPanel ignores escape outside it', async () => {
 test('UserDocsPanel closes with its close button', async () => {
   await openPanel('pages/page');
 
-  fireEvent.click(screen.getByLabelText('Close user docs'));
+  fireEvent.click(screen.getByLabelText('Close Help centre'));
 
   expect(getState().isOpen).toBe(false);
 });

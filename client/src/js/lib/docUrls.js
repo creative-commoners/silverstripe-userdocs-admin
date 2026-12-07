@@ -3,12 +3,21 @@ import Config from 'lib/Config';
 const SECTION_KEY = 'SilverStripe\\UserDocs\\Admin\\UserDocsAdmin';
 
 /**
+ * Get the config of the user docs section from the CMS client config.
+ *
+ * @returns {object}
+ */
+export function getSectionConfig() {
+  return Config.getSection(SECTION_KEY) || {};
+}
+
+/**
  * Get the URLs of the user docs section from the CMS client config.
  *
  * @returns {{docsUrl: string, panelUrl: string}}
  */
 export function getSectionUrls() {
-  const section = Config.getSection(SECTION_KEY) || {};
+  const section = getSectionConfig();
   return {
     docsUrl: section.docsUrl,
     panelUrl: section.panelUrl,

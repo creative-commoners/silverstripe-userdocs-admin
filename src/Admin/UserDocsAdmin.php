@@ -87,9 +87,10 @@ class UserDocsAdmin extends LeftAndMain
     public function getClientConfig(): array
     {
         $this->beforeExtending('updateClientConfig', function (array &$clientConfig): void {
-            // Used by the in-context docs panel in other admin sections
+            // Used by the in-context docs panel and its buttons in other admin sections
             $clientConfig['docsUrl'] = Director::absoluteURL($this->Link('docs'));
             $clientConfig['panelUrl'] = Director::absoluteURL($this->Link('panel'));
+            $clientConfig['menuTitle'] = static::menu_title();
         });
         return parent::getClientConfig();
     }

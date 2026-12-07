@@ -6,6 +6,7 @@ use DOMDocument;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
+use SilverStripe\Admin\CMSMenu;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Core\Manifest\ModuleLoader;
@@ -229,6 +230,15 @@ class UserDocsAdminTest extends FunctionalTest
         // The URLs are absolute, so they work from any CMS page
         $this->assertStringStartsWith('http', $config['docsUrl']);
         $this->assertStringStartsWith('http', $config['panelUrl']);
+    }
+
+    public function testGetClientConfigMenuTitle(): void
+    {
+        $config = UserDocsAdmin::singleton()->getClientConfig();
+
+        // The in-context docs button uses the same label as the CMS menu item
+        $menuItem = CMSMenu::get_menu_item(CMSMenu::get_menu_code(UserDocsAdmin::class));
+        $this->assertSame($menuItem->title, $config['menuTitle']);
     }
 
     public function testRenderDocWithoutBreadcrumbs(): void
