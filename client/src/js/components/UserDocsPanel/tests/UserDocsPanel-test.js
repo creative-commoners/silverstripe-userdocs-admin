@@ -1,9 +1,18 @@
 /* global jest, test, expect, describe, beforeEach, afterEach, document, window */
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import backend from 'lib/Backend';
 import UserDocsPanel, { DocLoadError, fetchDoc, LOAD_ERRORS } from '../UserDocsPanel';
-import { close, getState, navigate, open, registerButton, reloadAfterLogin } from '../../../state/userDocsStore';
+import {
+  close,
+  collapse,
+  expand,
+  getState,
+  navigate,
+  open,
+  registerButton,
+  reloadAfterLogin,
+} from '../../../state/userDocsStore';
 
 jest.mock('lib/Backend', () => ({
   get: jest.fn(),
@@ -88,7 +97,7 @@ function clickAndCheckPrevented(element, options = {}) {
 }
 
 function getAnnouncement() {
-  return document.querySelector('.userdocs-panel > [role="status"]').textContent;
+  return document.querySelector('.userdocs-panel__panel > [role="status"]').textContent;
 }
 
 test('UserDocsPanel renders nothing while closed', () => {
@@ -420,6 +429,205 @@ test('UserDocsPanel closes with its close button', async () => {
   fireEvent.click(screen.getByLabelText('Close Help centre'));
 
   expect(getState().isOpen).toBe(false);
+});
+
+test('UserDocsPanel collapses to its tab, which shows the menu title, and moves focus to the expand button', async () => {
+  await openPanel('pages/page');
+  const toggle = screen.getByRole('button', { name: 'Collapse Help centre' });
+  expect(toggle.textContent).toBe('Collapse');
+
+  fireEvent.click(toggle);
+
+  expect(getState().isCollapsed).toBe(true);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Expand Help centre' }));
+  expect(toggle.textContent).toBe('Help centre');
+  expect(screen.getByRole('complementary').hasAttribute('inert')).toBe(true);
+});
+
+test('UserDocsPanel shows the same doc, scroll position and history after it expands', async () => {
+  await openPanel('pages/page');
+  fireEvent.click(screen.getByText('Page basics'));
+  await screen.findByText('Page basics', { selector: 'h1' });
+  const body = document.querySelector('.userdocs-panel__body');
+  // jsdom has no layout, so the scroll position is set by hand
+  Object.defineProperty(body, 'scrollTop', { value: 80, writable: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Help centre' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Help centre' }));
+
+  expect(getState().isCollapsed).toBe(false);
+  expect(fetchDocFn).toHaveBeenCalledTimes(2);
+  expect(document.querySelector('.userdocs-panel__body')).toBe(body);
+  expect(body.scrollTop).toBe(80);
+  expect(screen.getByText('Page basics', { selector: 'h1' })).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'Back' }).disabled).toBe(false);
+});
+
+test('UserDocsPanel moves focus into the panel when something outside it expands it', async () => {
+  const outside = document.createElement('button');
+  document.body.appendChild(outside);
+  await openPanel('pages/page');
+  act(() => collapse());
+  outside.focus();
+
+  act(() => expand());
+
+  const panel = screen.getByRole('complementary');
+  expect(document.activeElement).toBe(panel);
+  expect(panel.hasAttribute('inert')).toBe(false);
+  outside.remove();
+});
+
+test('UserDocsPanel keeps focus on the toggle button when it expands the panel', async () => {
+  await openPanel('pages/page');
+  const toggle = screen.getByRole('button', { name: 'Collapse Help centre' });
+  fireEvent.click(toggle);
+  expect(document.activeElement).toBe(toggle);
+
+  fireEvent.click(toggle);
+
+  expect(getState().isCollapsed).toBe(false);
+  expect(document.activeElement).toBe(toggle);
+  expect(toggle.getAttribute('aria-label')).toBe('Collapse Help centre');
+});
+
+test.each([
+  ['the close button on its tab', () => {
+    fireEvent.click(within(document.querySelector('.userdocs-panel__tab')).getByLabelText('Close Help centre'));
+  }],
+  ['escape', () => fireEvent.keyDown(document.activeElement, { key: 'Escape' })],
+])('UserDocsPanel closes with %s while collapsed, and focus goes back to the button', async (name, closeFn) => {
+  const button = document.createElement('button');
+  document.body.appendChild(button);
+  const unregister = registerButton('form:pages/page', button);
+  await openPanel('pages/page', 'form:pages/page');
+  act(() => collapse());
+
+  closeFn();
+
+  expect(getState().isOpen).toBe(false);
+  expect(document.querySelector('.userdocs-panel')).toBeNull();
+  expect(document.activeElement).toBe(button);
+  unregister();
+  button.remove();
+});
+
+test('UserDocsPanel only has a close button on its tab while collapsed', async () => {
+  await openPanel('pages/page');
+  const tab = document.querySelector('.userdocs-panel__tab');
+  expect(within(tab).queryByLabelText('Close Help centre')).toBeNull();
+
+  act(() => collapse());
+
+  expect(within(tab).queryByLabelText('Close Help centre')).not.toBeNull();
+});
+
+describe('UserDocsPanel when it covers the whole CMS', () => {
+  let coversScreen;
+  let cms;
+  let content;
+  let input;
+
+  beforeEach(() => {
+    coversScreen = true;
+    // jsdom has no layout or media queries, so the property from the styles is set by hand
+    const { getComputedStyle } = window;
+    jest.spyOn(window, 'getComputedStyle').mockImplementation((element, ...args) => {
+      if (element.classList?.contains('userdocs-panel')) {
+        return { getPropertyValue: (name) => (name === '--userdocs-panel-covers-screen' && coversScreen ? '1' : '') };
+      }
+      return getComputedStyle.call(window, element, ...args);
+    });
+    // The panel is rendered in its own element next to the rest of the CMS
+    cms = document.createElement('div');
+    content = document.createElement('div');
+    input = document.createElement('input');
+    content.appendChild(input);
+    cms.appendChild(content);
+    document.body.appendChild(cms);
+  });
+
+  afterEach(() => {
+    act(() => close());
+    cms.remove();
+    window.getComputedStyle.mockRestore();
+  });
+
+  async function openPanelInCms() {
+    const holder = document.createElement('div');
+    cms.appendChild(holder);
+    render(<UserDocsPanel fetchDocFn={fetchDocFn} />, { container: holder });
+    act(() => open('pages/page'));
+    await screen.findByText('More', { selector: 'h2' });
+  }
+
+  function resizeWindow(covers) {
+    coversScreen = covers;
+    act(() => window.dispatchEvent(new Event('resize')));
+  }
+
+  test('makes the rest of the CMS inert, but not the panel', async () => {
+    await openPanelInCms();
+
+    expect(content.hasAttribute('inert')).toBe(true);
+    expect(document.querySelector('.userdocs-panel').closest('[inert]')).toBeNull();
+  });
+
+  test('does not make the CMS inert if the panel does not cover it', async () => {
+    coversScreen = false;
+
+    await openPanelInCms();
+
+    expect(content.hasAttribute('inert')).toBe(false);
+  });
+
+  test('makes the CMS inert when the window gets narrow, and moves focus out of the CMS', async () => {
+    coversScreen = false;
+    await openPanelInCms();
+    input.focus();
+
+    resizeWindow(true);
+
+    expect(content.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('complementary'));
+  });
+
+  test.each([
+    ['collapses', () => act(() => collapse())],
+    ['closes', () => act(() => close())],
+    ['stops covering the CMS', () => resizeWindow(false)],
+  ])('lets the CMS be used again when the panel %s', async (name, changeFn) => {
+    await openPanelInCms();
+
+    changeFn();
+
+    expect(content.hasAttribute('inert')).toBe(false);
+  });
+
+  test('checks again if the panel covers the CMS when it opens again', async () => {
+    await openPanelInCms();
+    act(() => close());
+    coversScreen = false;
+    const inertChanges = [];
+    const observer = new MutationObserver((records) => inertChanges.push(...records));
+    observer.observe(content, { attributeFilter: ['inert'] });
+
+    act(() => open('pages/page'));
+    await act(async () => null);
+    observer.disconnect();
+
+    expect(inertChanges).toEqual([]);
+    expect(content.hasAttribute('inert')).toBe(false);
+  });
+
+  test('makes the CMS inert again when the panel expands', async () => {
+    await openPanelInCms();
+    act(() => collapse());
+
+    act(() => expand());
+
+    expect(content.hasAttribute('inert')).toBe(true);
+  });
 });
 
 describe('fetchDoc()', () => {

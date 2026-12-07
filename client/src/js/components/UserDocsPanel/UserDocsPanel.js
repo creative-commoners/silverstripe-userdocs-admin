@@ -8,6 +8,8 @@ import {
   back,
   backToStart,
   close,
+  collapse,
+  expand,
   getOpenerElement,
   getState,
   navigate,
@@ -15,6 +17,7 @@ import {
 } from '../../state/userDocsStore';
 import { encodeSlug, getDocTarget, getSectionConfig, getSectionUrls } from '../../lib/docUrls';
 import { showLoginDialog } from '../../lib/loginDialog';
+import { getElementsOutside, setInert } from '../../lib/inertOutside';
 
 export const PANEL_ID = 'userdocs-panel';
 
@@ -61,6 +64,17 @@ function focusElement(element) {
   }
   // The caller scrolls to the element
   element.focus({ preventScroll: true });
+}
+
+/**
+ * Get whether the expanded panel covers the whole CMS, apart from its tab.
+ * The styles for the panel set a CSS property for this, so that the breakpoint is only in the styles.
+ *
+ * @param {HTMLElement} element The element with the panel and its tab
+ * @returns {boolean}
+ */
+function getCoversScreen(element) {
+  return window.getComputedStyle(element).getPropertyValue('--userdocs-panel-covers-screen').trim() === '1';
 }
 
 /**
@@ -152,11 +166,22 @@ function getLoadErrorMessage(reason) {
  * Its state is in userDocsStore, so buttons anywhere in the CMS can open it.
  */
 const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDialog }) => {
-  const { isOpen, slug, hash, scrollTop, history, loginCount } = useSyncExternalStore(subscribe, getState);
+  const {
+    isOpen,
+    isCollapsed,
+    slug,
+    hash,
+    scrollTop,
+    history,
+    loginCount,
+  } = useSyncExternalStore(subscribe, getState);
   const [doc, setDoc] = useState(null);
   // The reason that the doc could not be loaded, from LOAD_ERRORS
   const [loadError, setLoadError] = useState(null);
+  // Holds the panel and its tab
+  const holderRef = useRef(null);
   const panelRef = useRef(null);
+  const toggleRef = useRef(null);
   const bodyRef = useRef(null);
   const contentRef = useRef(null);
   // Goes up for each request, so that only the latest request changes the state
@@ -165,6 +190,8 @@ const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDia
   const focusDocOnLoad = useRef(false);
   // Tells screen reader users which doc loaded, when focus doesn't go into the doc
   const [announcement, setAnnouncement] = useState('');
+  // True if the panel covers the whole CMS when it's expanded, for example on narrow screens
+  const [coversScreen, setCoversScreen] = useState(false);
 
   /**
    * Get the element with the given ID if it's in the doc.
@@ -279,13 +306,65 @@ const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDia
     wasOpen.current = isOpen;
   }, [isOpen]);
 
-  // Close the panel when escape is pressed inside it
+  // The collapsed panel is moved off the screen, but it keeps its doc and scroll position.
+  // Make it inert so that keyboard and screen reader users can't get to it.
+  // Focus moves to the toggle button on the tab when the panel collapses.
+  // When the panel expands, focus stays on the toggle button if it was used, and otherwise moves into the panel.
+  const wasCollapsed = useRef(false);
+  useEffect(() => {
+    if (!isOpen) {
+      wasCollapsed.current = false;
+      return;
+    }
+    panelRef.current?.toggleAttribute('inert', isCollapsed);
+    if (isCollapsed) {
+      toggleRef.current?.focus();
+    } else if (wasCollapsed.current && document.activeElement !== toggleRef.current) {
+      panelRef.current?.focus();
+    }
+    wasCollapsed.current = isCollapsed;
+  }, [isOpen, isCollapsed]);
+
+  // Check if the panel covers the whole CMS each time the window changes size
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+    const updateCoversScreen = () => {
+      setCoversScreen(holderRef.current ? getCoversScreen(holderRef.current) : false);
+    };
+    updateCoversScreen();
+    window.addEventListener('resize', updateCoversScreen);
+    return () => {
+      window.removeEventListener('resize', updateCoversScreen);
+      // The window can change size while the panel is closed, so check again when it opens
+      setCoversScreen(false);
+    };
+  }, [isOpen]);
+
+  // While the expanded panel covers the whole CMS, the CMS can't be used, so make the rest of the page inert.
+  // CMS dialogs that open after this, such as the login dialog, can still be used.
+  useEffect(() => {
+    const holder = holderRef.current;
+    if (!isOpen || isCollapsed || !coversScreen || !holder) {
+      return undefined;
+    }
+    const elements = getElementsOutside(holder);
+    // Focus is lost if it's in an element that becomes inert, so move it to the panel
+    if (elements.some((element) => element.contains(document.activeElement))) {
+      panelRef.current?.focus();
+    }
+    setInert(elements, true);
+    return () => setInert(elements, false);
+  }, [isOpen, isCollapsed, coversScreen]);
+
+  // Close the panel when escape is pressed inside it or its tab
   useEffect(() => {
     if (!isOpen) {
       return undefined;
     }
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && panelRef.current?.contains(document.activeElement)) {
+      if (event.key === 'Escape' && holderRef.current?.contains(document.activeElement)) {
         close();
       }
     };
@@ -357,6 +436,13 @@ const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDia
   const closeLabel = i18n.inject(i18n._t('UserDocsAdmin.PanelClose', 'Close {title}'), { title: menuTitle });
   const openLabel = i18n.inject(i18n._t('UserDocsAdmin.PanelOpenUserDocs', 'Open {title}'), { title: menuTitle });
 
+  // The visible text of the toggle button is short, so that the tab is small.
+  // Its label for screen readers includes the visible text, so voice control users can say what they see.
+  const toggleText = isCollapsed ? menuTitle : i18n._t('UserDocsAdmin.PanelCollapseShort', 'Collapse');
+  const toggleLabel = isCollapsed
+    ? i18n.inject(i18n._t('UserDocsAdmin.PanelExpand', 'Expand {title}'), { title: menuTitle })
+    : i18n.inject(i18n._t('UserDocsAdmin.PanelCollapse', 'Collapse {title}'), { title: menuTitle });
+
   const renderBody = () => {
     if (loadError) {
       return (
@@ -393,66 +479,94 @@ const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDia
   };
 
   return (
-    <aside
-      id={PANEL_ID}
-      ref={panelRef}
-      className="userdocs-panel"
-      aria-labelledby={`${PANEL_ID}-title`}
-      tabIndex="-1"
+    <div
+      ref={holderRef}
+      className={`userdocs-panel${isCollapsed ? ' userdocs-panel--collapsed' : ''}`}
     >
-      <div className="userdocs-panel__header">
-        <h2 id={`${PANEL_ID}-title`} className="visually-hidden">
-          {doc ? doc.title : menuTitle}
-        </h2>
+      <div className="userdocs-panel__tab">
         <Button
-          icon="left-open-big"
-          className="userdocs-panel__back"
-          onClick={() => goBack(back, history.length === 1)}
-          disabled={history.length === 0}
+          innerRef={toggleRef}
+          icon={isCollapsed ? 'angle-double-left' : 'angle-double-right'}
+          className="userdocs-panel__toggle"
+          onClick={isCollapsed ? expand : collapse}
+          aria-controls={PANEL_ID}
+          aria-label={toggleLabel}
         >
-          <span className="btn__title">{backLabel}</span>
+          <span className="userdocs-panel__tab-label">{toggleText}</span>
         </Button>
-        {history.length > 1 && (
-          <Button
-            icon="angle-double-left"
-            className="userdocs-panel__back-to-start userdocs-panel__compact"
-            onClick={() => goBack(backToStart, true)}
-          >
-            <span className="btn__title userdocs-panel__compact-label">{backToStartLabel}</span>
-          </Button>
-        )}
-        <div className="userdocs-panel__actions">
-          {doc && (
-            <Button
-              tag="a"
-              outline
-              icon="external-link"
-              className="userdocs-panel__open-link userdocs-panel__compact"
-              href={doc.link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span className="btn__title userdocs-panel__compact-label">
-                {openLabel}
-              </span>
-            </Button>
-          )}
+        {isCollapsed && (
           <Button
             icon="cancel"
             noText
-            className="btn--icon-xl userdocs-panel__close"
+            className="userdocs-panel__tab-close"
             onClick={close}
             title={closeLabel}
           >
             {closeLabel}
           </Button>
+        )}
+      </div>
+      <aside
+        id={PANEL_ID}
+        ref={panelRef}
+        className="userdocs-panel__panel"
+        aria-labelledby={`${PANEL_ID}-title`}
+        tabIndex="-1"
+      >
+        <div className="userdocs-panel__header">
+          <h2 id={`${PANEL_ID}-title`} className="visually-hidden">
+            {doc ? doc.title : menuTitle}
+          </h2>
+          <Button
+            icon="left-open-big"
+            className="userdocs-panel__back"
+            onClick={() => goBack(back, history.length === 1)}
+            disabled={history.length === 0}
+          >
+            <span className="btn__title">{backLabel}</span>
+          </Button>
+          {history.length > 1 && (
+            <Button
+              icon="angle-double-left"
+              className="userdocs-panel__back-to-start userdocs-panel__compact"
+              onClick={() => goBack(backToStart, true)}
+            >
+              <span className="btn__title userdocs-panel__compact-label">{backToStartLabel}</span>
+            </Button>
+          )}
+          <div className="userdocs-panel__actions">
+            {doc && (
+              <Button
+                tag="a"
+                outline
+                icon="external-link"
+                className="userdocs-panel__open-link userdocs-panel__compact"
+                href={doc.link}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className="btn__title userdocs-panel__compact-label">
+                  {openLabel}
+                </span>
+              </Button>
+            )}
+            <Button
+              icon="cancel"
+              noText
+              className="btn--icon-xl userdocs-panel__close"
+              onClick={close}
+              title={closeLabel}
+            >
+              {closeLabel}
+            </Button>
+          </div>
         </div>
-      </div>
-      <div ref={bodyRef} className="userdocs-panel__body panel--padded">
-        {renderBody()}
-      </div>
-      <p className="visually-hidden" role="status">{announcement}</p>
-    </aside>
+        <div ref={bodyRef} className="userdocs-panel__body panel--padded">
+          {renderBody()}
+        </div>
+        <p className="visually-hidden" role="status">{announcement}</p>
+      </aside>
+    </div>
   );
 };
 

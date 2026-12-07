@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import UserDocsButton from '../UserDocsButton';
-import { close, getOpenerElement, getState, open } from '../../../state/userDocsStore';
+import { close, collapse, getOpenerElement, getState, open } from '../../../state/userDocsStore';
 
 jest.mock('lib/Config', () => ({
   getSection: () => ({
@@ -84,4 +84,30 @@ test('UserDocsButton has the same label as the user docs section in the CMS menu
   const button = screen.getByRole('button', { name: 'Help centre' });
 
   expect(button.getAttribute('title')).toBe('Help centre');
+});
+
+test('UserDocsButton expands the panel if it opened it and the panel is collapsed', () => {
+  render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" />);
+  const button = screen.getByRole('button');
+  fireEvent.click(button);
+  act(() => collapse());
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+
+  fireEvent.click(button);
+
+  expect(getState().isOpen).toBe(true);
+  expect(getState().isCollapsed).toBe(false);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+});
+
+test('UserDocsButton opens its own doc expanded if another button opened the panel and it is collapsed', () => {
+  render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" />);
+  act(() => open('blocks/block_basics', 'other'));
+  act(() => collapse());
+
+  fireEvent.click(screen.getByRole('button'));
+
+  expect(getState().slug).toBe('pages/page');
+  expect(getState().isCollapsed).toBe(false);
+  expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('true');
 });

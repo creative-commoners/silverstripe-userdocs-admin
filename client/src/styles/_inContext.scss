@@ -1,32 +1,40 @@
+$userdocs-panel-tab-width: 2.5rem;
+
 // The in-context docs panel, which slides in over the right side of the CMS.
 // It is above the CMS menu, but below modals.
+// It has a tab on its left edge, which stays at the edge of the CMS when the panel collapses.
 .userdocs-panel {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
   z-index: $zindex-menu + 10;
-  display: flex;
-  flex-direction: column;
   width: 50%;
   max-width: 720px;
-  background-color: $body-bg;
-  border-left: 1px solid $border-color;
-  box-shadow: -2px 0 8px rgba($gray-800, .15);
   animation: userdocs-panel-slide-in .2s ease-out;
+  transition: transform .2s ease-out;
 
-  // The panel is at the edge of the window, so its focus outline must be inside it
-  &:focus-visible {
-    --focus-outline-offset: var(--focus-outline-offset-inset);
-  }
-
+  // The tab stays on the screen, so the panel covers the rest of the CMS.
+  // The panel checks this property to know when the CMS behind it can't be used.
   @include media-breakpoint-down(md) {
-    width: 100%;
+    --userdocs-panel-covers-screen: 1;
+
+    width: calc(100% - #{$userdocs-panel-tab-width});
     max-width: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+    transition: none;
+  }
+}
+
+.userdocs-panel--collapsed {
+  transform: translateX(100%);
+
+  // The panel is off the screen, so its shadow must not show at the edge of the CMS
+  .userdocs-panel__panel {
+    box-shadow: none;
   }
 }
 
@@ -38,6 +46,61 @@
   to {
     transform: translateX(0);
   }
+}
+
+.userdocs-panel__panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: $body-bg;
+  border-left: 1px solid $border-color;
+  box-shadow: -2px 0 8px rgba($gray-800, .15);
+
+  // The panel is at the edge of the window, so its focus outline must be inside it
+  &:focus-visible {
+    --focus-outline-offset: var(--focus-outline-offset-inset);
+  }
+}
+
+// The tab is below the toolbar, so that it doesn't cover the toolbar or the bottom action bar.
+// It covers the left border of the panel, so that it looks like part of the panel.
+.userdocs-panel__tab {
+  position: absolute;
+  top: calc(#{$toolbar-total-height} + #{$spacer-sm});
+  right: calc(100% - 1px);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacer-xs;
+  width: $userdocs-panel-tab-width;
+  padding: $spacer-xs 0;
+  background-color: $body-bg;
+  border: 1px solid $border-color;
+  border-right: 0;
+  border-radius: $border-radius 0 0 $border-radius;
+  box-shadow: -2px 0 8px rgba($gray-800, .15);
+
+  // The buttons fill the width of the tab, so that their hover background stays inside it
+  .btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: $spacer-xs;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: $spacer-xs 0;
+  }
+
+  .btn__icon:before {
+    display: block;
+    margin-right: 0;
+  }
+}
+
+.userdocs-panel__tab-label {
+  writing-mode: vertical-rl;
 }
 
 .userdocs-panel__header {

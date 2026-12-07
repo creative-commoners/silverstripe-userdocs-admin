@@ -7,6 +7,8 @@
 
 const initialState = {
   isOpen: false,
+  // True if the panel is collapsed to a tab at the edge of the CMS
+  isCollapsed: false,
   // The doc that is shown in the panel
   slug: null,
   // The ID of the element to scroll to after the doc loads
@@ -83,6 +85,7 @@ export function open(slug, buttonKey = null) {
   lastOpenerKey = buttonKey;
   setState({
     isOpen: true,
+    isCollapsed: false,
     slug,
     hash: null,
     scrollTop: null,
@@ -95,6 +98,24 @@ export function open(slug, buttonKey = null) {
 export function close() {
   if (state.isOpen) {
     setState(initialState);
+  }
+}
+
+/**
+ * Collapse the panel to a tab at the edge of the CMS. The panel keeps its doc, scroll position and history.
+ */
+export function collapse() {
+  if (state.isOpen && !state.isCollapsed) {
+    setState({ isCollapsed: true });
+  }
+}
+
+/**
+ * Expand the panel again after it was collapsed.
+ */
+export function expand() {
+  if (state.isOpen && state.isCollapsed) {
+    setState({ isCollapsed: false });
   }
 }
 

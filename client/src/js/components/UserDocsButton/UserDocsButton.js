@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import PropTypes from 'prop-types';
-import { close, getState, open, registerButton, subscribe } from '../../state/userDocsStore';
+import { close, expand, getState, open, registerButton, subscribe } from '../../state/userDocsStore';
 import { PANEL_ID } from '../UserDocsPanel/UserDocsPanel';
 import { getSectionConfig } from '../../lib/docUrls';
 
 /**
- * A button that opens the in-context docs panel at the given doc, or closes the panel if this button opened it.
+ * A button that opens the in-context docs panel at the given doc.
+ * If this button opened the panel, it expands the panel if it's collapsed, and closes it if it's expanded.
  */
 const UserDocsButton = ({ slug, buttonKey }) => {
-  const { isOpen, openerKey } = useSyncExternalStore(subscribe, getState);
+  const { isOpen, isCollapsed, openerKey } = useSyncExternalStore(subscribe, getState);
   const buttonRef = useRef(null);
-  const isExpanded = isOpen && openerKey === buttonKey;
+  const isOpener = isOpen && openerKey === buttonKey;
+  const isExpanded = isOpener && !isCollapsed;
 
   // Let focus come back to this button when the panel closes, if this button opened it
   useEffect(() => registerButton(buttonKey, buttonRef.current), [buttonKey]);
@@ -20,6 +22,8 @@ const UserDocsButton = ({ slug, buttonKey }) => {
   const handleClick = () => {
     if (isExpanded) {
       close();
+    } else if (isOpener) {
+      expand();
     } else {
       open(slug, buttonKey);
     }

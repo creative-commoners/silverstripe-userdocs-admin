@@ -4,6 +4,8 @@ import {
   backToStart,
   close,
   closeIfPathChanged,
+  collapse,
+  expand,
   getOpenerElement,
   getState,
   navigate,
@@ -27,6 +29,7 @@ test('open() shows the doc and remembers the button and CMS path', () => {
 
   expect(getState()).toEqual({
     isOpen: true,
+    isCollapsed: false,
     slug: 'pages/page',
     hash: null,
     scrollTop: null,
@@ -38,6 +41,47 @@ test('open() shows the doc and remembers the button and CMS path', () => {
   expect(getOpenerElement()).toBe(button);
   unregister();
   button.remove();
+});
+
+test('open() expands a collapsed panel at the new doc', () => {
+  open('a');
+  navigate('b');
+  collapse();
+
+  open('c');
+
+  expect(getState().isCollapsed).toBe(false);
+  expect(getState().slug).toBe('c');
+  expect(getState().history).toEqual([]);
+});
+
+test('collapse() and expand() keep the doc and history', () => {
+  open('a');
+  navigate('b', 'heading', 10);
+
+  collapse();
+  expect(getState().isCollapsed).toBe(true);
+
+  expand();
+  expect(getState()).toMatchObject({
+    isOpen: true,
+    isCollapsed: false,
+    slug: 'b',
+    hash: 'heading',
+    history: [{ slug: 'a', scrollTop: 10 }],
+  });
+});
+
+test('collapse() and expand() do nothing when the panel is closed', () => {
+  const listener = jest.fn();
+  const unsubscribe = subscribe(listener);
+
+  collapse();
+  expand();
+
+  expect(getState().isCollapsed).toBe(false);
+  expect(listener).not.toHaveBeenCalled();
+  unsubscribe();
 });
 
 test('getOpenerElement() gets the button that replaced the button that opened the panel', () => {
@@ -148,10 +192,12 @@ test('backToStart() shows the doc that the panel was opened at, at the scroll po
 test('close() resets the state', () => {
   open('a');
   navigate('b');
+  collapse();
 
   close();
 
   expect(getState().isOpen).toBe(false);
+  expect(getState().isCollapsed).toBe(false);
   expect(getState().slug).toBeNull();
   expect(getState().history).toEqual([]);
 });
