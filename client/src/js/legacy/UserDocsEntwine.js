@@ -3,6 +3,7 @@ import jQuery from 'jquery';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import Config from 'lib/Config';
+import Loading from 'components/Loading/Loading';
 import UserDocsPanel from '../components/UserDocsPanel/UserDocsPanel';
 import UserDocsButton from '../components/UserDocsButton/UserDocsButton';
 import { closeIfPathChanged, reloadAfterLogin } from '../state/userDocsStore';
@@ -114,6 +115,32 @@ jQuery.entwine('ss', ($) => {
       if (sectionButton && this[0].contains(sectionButton.holder)) {
         removeSectionButton();
       }
+      this._super();
+    },
+  });
+
+  // The navigation tree shows the same loading overlay as the CMS page tree while it loads
+  $('.userdocs-tree-view.loading').entwine({
+    UserDocsLoadingRoot: null,
+
+    onmatch() {
+      this._super();
+      const container = document.createElement('div');
+      container.className = 'cms-loading-container';
+      this[0].appendChild(container);
+      const root = createRoot(container);
+      root.render(<Loading />);
+      this.setUserDocsLoadingRoot(root);
+    },
+
+    onunmatch() {
+      // The loaded tree can replace the container, so the root is unmounted even if the container is gone
+      const root = this.getUserDocsLoadingRoot();
+      if (root) {
+        root.unmount();
+        this.setUserDocsLoadingRoot(null);
+      }
+      this.children('.cms-loading-container').remove();
       this._super();
     },
   });

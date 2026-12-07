@@ -713,6 +713,58 @@ class UserDocsAdminTest extends FunctionalTest
         );
     }
 
+    public static function provideGetTreeViewLink(): array
+    {
+        return [
+            'no current doc' => [
+                'slug' => null,
+                'expected' => 'admin/user-docs/treeview',
+            ],
+            'nested doc' => [
+                'slug' => 'getting_started/nested_section/child_page',
+                'expected' => 'admin/user-docs/treeview/getting_started__SLASH__nested_section__SLASH__child_page',
+            ],
+            'dot in the slug' => [
+                'slug' => 'section/release.notes',
+                'expected' => 'admin/user-docs/treeview/section__SLASH__release__DOT__notes',
+            ],
+            'special characters' => [
+                'slug' => 'section/c# & 100%',
+                'expected' => 'admin/user-docs/treeview/section__SLASH__c%23%20%26%20100%25',
+            ],
+        ];
+    }
+
+    #[DataProvider('provideGetTreeViewLink')]
+    public function testGetTreeViewLink(?string $slug, string $expected): void
+    {
+        $admin = UserDocsAdmin::create()->setCurrentDocSlug($slug);
+
+        $this->assertSame($expected, $admin->getTreeViewLink());
+    }
+
+    public function testDocsTreeLoadsCurrentDoc(): void
+    {
+        $response = $this->get('admin/user-docs/docs/getting_started/first_page');
+
+        // The tree beside the doc and the tree in the flyout menu both open at the current doc
+        $pattern = $this->openingTagPattern('div', [
+            'data-url' => 'admin/user-docs/treeview/getting_started__SLASH__first_page',
+        ]);
+        $this->assertSame(2, preg_match_all($pattern, $response->getBody()));
+    }
+
+    public function testDocsTreeWithSearchResults(): void
+    {
+        $response = $this->get('admin/user-docs/docs/getting_started/first_page?q[terms]=details');
+
+        // The flyout tree isn't loaded, because the search results show instead of it
+        $body = $response->getBody();
+        $treePattern = '/<div\\b[^>]*\\bclass="[^"]*\\buserdocs-tree-view\\b[^"]*"/';
+        $this->assertSame(1, preg_match_all($treePattern, $body, $matches));
+        $this->assertStringNotContainsString('cms-panel-deferred', $matches[0][0]);
+    }
+
     public function testTreeviewWithCurrentPage(): void
     {
         // Slashes in the slug are sent as __SLASH__

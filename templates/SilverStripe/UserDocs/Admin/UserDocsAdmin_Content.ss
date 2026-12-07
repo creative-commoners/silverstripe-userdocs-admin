@@ -36,12 +36,11 @@
             </div>
             <%-- The tree is only added when the flyout first opens, so it isn't loaded twice unless it's needed --%>
             <template class="flyout-menu__tree-template">
+                <%-- The tree isn't loaded while search results show instead of it --%>
                 <div
                     tabindex="-1"
-                    class="panel panel--padded panel--scrollable flexbox-area-grow fill-height flexbox-display cms-content-view cms-tree-view-sidebar cms-panel-deferred"
-                    data-url="$Link('treeview')"
-                    data-url-treeview="$Link('treeview')"
-                    data-no-ajax="<% if $TreeIsFiltered %>true<% else %>false<% end_if %>"
+                    class="panel panel--padded panel--scrollable flexbox-area-grow fill-height flexbox-display userdocs-tree-view cms-tree-view-sidebar<% if not $TreeIsFiltered %> cms-panel-deferred<% end_if %>"
+                    data-url="$TreeViewLink"
                 >
                 </div>
             </template>

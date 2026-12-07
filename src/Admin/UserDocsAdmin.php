@@ -299,6 +299,18 @@ class UserDocsAdmin extends LeftAndMain
     }
 
     /**
+     * Get the URL that loads the navigation tree. The tree opens at the current doc, if there is one.
+     */
+    public function getTreeViewLink(): string
+    {
+        $slugId = $this->getCurrentDocSlugAsId();
+        if ($slugId === null) {
+            return $this->Link('treeview');
+        }
+        return Controller::join_links($this->Link('treeview'), rawurlencode($slugId));
+    }
+
+    /**
      * Returns a Form for record searching for use in templates.
      */
     public function getSearchForm(): SearchForm
