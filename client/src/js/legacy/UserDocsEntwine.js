@@ -1,15 +1,73 @@
-/* global document */
+/* global document, window */
 import jQuery from 'jquery';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import Config from 'lib/Config';
 import UserDocsPanel from '../components/UserDocsPanel/UserDocsPanel';
 import UserDocsButton from '../components/UserDocsButton/UserDocsButton';
 import { closeIfPathChanged, reloadAfterLogin } from '../state/userDocsStore';
+import { getSectionSlug } from '../lib/docUrls';
 
 // The button for each form, keyed by the form element.
 // jQuery removes the data of an element when the element is replaced, so entwine properties
 // can't be used to find the button again when the form is removed.
 const buttons = new WeakMap();
+
+// The button for the admin screen when the screen has no record. There is only one at a time.
+let sectionButton = null;
+
+/**
+ * Render a button in its own element at the end of a header.
+ *
+ * @param {HTMLElement} header
+ * @param {string} slug
+ * @param {string} buttonKey
+ * @returns {{root: object, holder: HTMLElement}}
+ */
+function mountButton(header, slug, buttonKey) {
+  const holder = document.createElement('div');
+  holder.className = 'userdocs-button-holder';
+  header.appendChild(holder);
+  const root = createRoot(holder);
+  root.render(<UserDocsButton slug={slug} buttonKey={buttonKey} />);
+  return { root, holder };
+}
+
+/**
+ * Remove a button that mountButton() added.
+ *
+ * @param {{root: object, holder: HTMLElement}} button
+ */
+function unmountButton(button) {
+  button.root.unmount();
+  button.holder.remove();
+}
+
+function removeSectionButton() {
+  if (sectionButton) {
+    unmountButton(sectionButton);
+    sectionButton = null;
+  }
+}
+
+/**
+ * Add, change or remove the button for the admin screen, to match the current screen.
+ * Screens with a record get the button for the record instead.
+ */
+function updateSectionButton() {
+  const hasRecordButton = document.querySelector('.cms-edit-form[data-userdocs-slug]') !== null;
+  const slug = hasRecordButton
+    ? null
+    : getSectionSlug(Config.get('sections'), Config.get('baseUrl'), window.location.pathname);
+  const header = slug ? document.querySelector('.cms-content .cms-content-header') : null;
+  if (sectionButton && sectionButton.header === header && sectionButton.slug === slug) {
+    return;
+  }
+  removeSectionButton();
+  if (header) {
+    sectionButton = { ...mountButton(header, slug, `section:${slug}`), header, slug };
+  }
+}
 
 jQuery.entwine('ss', ($) => {
   // The panel is added once for each page load. PJAX loads in the CMS only replace the content
@@ -41,6 +99,22 @@ jQuery.entwine('ss', ($) => {
     onafterstatechange(e, data) {
       this._super(e, data);
       closeIfPathChanged();
+      updateSectionButton();
+    },
+  });
+
+  // The CMS replaces the content when it loads another screen
+  $('.cms-content').entwine({
+    onadd() {
+      this._super();
+      updateSectionButton();
+    },
+
+    onremove() {
+      if (sectionButton && this[0].contains(sectionButton.holder)) {
+        removeSectionButton();
+      }
+      this._super();
     },
   });
 
@@ -59,26 +133,21 @@ jQuery.entwine('ss', ($) => {
   $('.cms-edit-form[data-userdocs-slug]').entwine({
     onadd() {
       this._super();
+      // A screen with a record doesn't also get the button for the screen
+      removeSectionButton();
       const header = this.getUserDocsHeader();
       if (!header || buttons.has(this[0])) {
         return;
       }
-      // Render the button in its own element at the end of the header
-      const holder = document.createElement('div');
-      holder.className = 'userdocs-button-holder';
-      header.appendChild(holder);
-      const root = createRoot(holder);
       // The form keeps its ID when it's saved, so the replacement button gets the same key
       const slug = this.attr('data-userdocs-slug');
-      root.render(<UserDocsButton slug={slug} buttonKey={`${this.attr('id')}:${slug}`} />);
-      buttons.set(this[0], { root, holder });
+      buttons.set(this[0], mountButton(header, slug, `${this.attr('id')}:${slug}`));
     },
 
     onremove() {
       const button = buttons.get(this[0]);
       if (button) {
-        button.root.unmount();
-        button.holder.remove();
+        unmountButton(button);
         buttons.delete(this[0]);
       }
       this._super();

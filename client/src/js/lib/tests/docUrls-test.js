@@ -1,5 +1,5 @@
 /* global test, expect, describe */
-import { encodeSlug, getDocTarget } from '../docUrls';
+import { encodeSlug, getDocTarget, getSectionSlug } from '../docUrls';
 
 const DOCS_URL = 'http://localhost/admin/user-docs/docs';
 
@@ -31,5 +31,26 @@ describe('getDocTarget()', () => {
 
   test('no docs URL', () => {
     expect(getDocTarget(new URL(`${DOCS_URL}/pages/page`), undefined)).toBeNull();
+  });
+});
+
+describe('getSectionSlug()', () => {
+  const sections = [
+    { name: 'PagesAdmin', url: 'admin/pages' },
+    { name: 'SecurityAdmin', url: 'admin/security', userDocsSlugs: { 'admin/security': 'security/users', 'admin/security/groups': 'security/groups' } },
+  ];
+
+  test.each([
+    ['section URL', '/', '/admin/security', 'security/users'],
+    ['tab URL', '/', '/admin/security/groups', 'security/groups'],
+    ['trailing slash', '/', '/admin/security/groups/', 'security/groups'],
+    ['site in a subfolder', '/subfolder/', '/subfolder/admin/security', 'security/users'],
+    ['URL for a record in the section', '/', '/admin/security/groups/EditForm/field/groups/item/1', null],
+    ['URL that only starts with a section URL', '/', '/admin/securityextra', null],
+    ['section without docs', '/', '/admin/pages', null],
+    ['URL outside the site subfolder', '/subfolder/', '/admin/security', null],
+    ['key that is a property of all objects', '/', '/constructor', null],
+  ])('%s', (name, baseUrl, pathname, expected) => {
+    expect(getSectionSlug(sections, baseUrl, pathname)).toBe(expected);
   });
 });

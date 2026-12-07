@@ -73,3 +73,24 @@ export function getDocTarget(url, docsUrl) {
     return null;
   }
 }
+
+/**
+ * Get the slug of the main doc for the admin screen at a path, if the screen lists records.
+ * Each section gives the slugs for its URLs in its client config. Only exact URLs match,
+ * so screens for a record in the section don't match.
+ *
+ * @param {object[]} sections The client config of all admin sections
+ * @param {string} baseUrl The base URL path of the site, for example "/" or "/subfolder/"
+ * @param {string} pathname The path of the current URL
+ * @returns {string|null}
+ */
+export function getSectionSlug(sections, baseUrl, pathname) {
+  if (!pathname.startsWith(baseUrl)) {
+    return null;
+  }
+  const relativePath = pathname.slice(baseUrl.length).replace(/^\/+|\/+$/g, '');
+  const section = sections.find((sectionConfig) => (
+    sectionConfig.userDocsSlugs && Object.hasOwn(sectionConfig.userDocsSlugs, relativePath)
+  ));
+  return section ? section.userDocsSlugs[relativePath] : null;
+}

@@ -2,6 +2,8 @@
 Name: userdocs-config
 ---
 SilverStripe\Admin\LeftAndMain:
+  extensions:
+    - SilverStripe\UserDocs\Admin\UserDocsLeftAndMainExtension
   extra_requirements_javascript:
     - 'silverstripe/userdocs-admin:client/dist/js/cms.js'
   extra_requirements_i18n:

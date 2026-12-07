@@ -37,10 +37,23 @@ class UserDocsFormExtensionTest extends SapphireTest
         $this->logInWithPermission('ADMIN');
     }
 
-    public function testOnBeforeRender(): void
+    public static function provideOnBeforeRender(): array
+    {
+        return [
+            'form in a CMS section' => [
+                'controllerClass' => SecurityAdmin::class,
+            ],
+            'form in the user docs section' => [
+                'controllerClass' => UserDocsAdmin::class,
+            ],
+        ];
+    }
+
+    #[DataProvider('provideOnBeforeRender')]
+    public function testOnBeforeRender(string $controllerClass): void
     {
         // The form is an edit form because of its class, whatever its name is
-        $form = $this->renderForm(SecurityAdmin::class, TestRecord::create(), true, 'CustomEditForm');
+        $form = $this->renderForm($controllerClass, TestRecord::create(), true, 'CustomEditForm');
 
         $this->assertSame('records/test_record', $form->getAttribute('data-userdocs-slug'));
     }
@@ -65,11 +78,6 @@ class UserDocsFormExtensionTest extends SapphireTest
             ],
             'form outside the CMS' => [
                 'controllerClass' => TestController::class,
-                'recordClass' => TestRecord::class,
-                'isEditForm' => true,
-            ],
-            'form in the user docs section' => [
-                'controllerClass' => UserDocsAdmin::class,
                 'recordClass' => TestRecord::class,
                 'isEditForm' => true,
             ],

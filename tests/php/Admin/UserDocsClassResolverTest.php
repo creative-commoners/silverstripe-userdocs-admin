@@ -8,7 +8,9 @@ use SilverStripe\Dev\SapphireTest;
 use SilverStripe\UserDocs\Admin\UserDocsClassResolver;
 use SilverStripe\UserDocs\Admin\UserDocsManifest;
 use SilverStripe\UserDocs\Tests\Admin\UserDocsClassResolverTest\StubUserDocsManifest;
+use SilverStripe\UserDocs\Tests\DocClasses\BaseAdmin;
 use SilverStripe\UserDocs\Tests\DocClasses\BaseRecord;
+use SilverStripe\UserDocs\Tests\DocClasses\ChildAdmin;
 use SilverStripe\UserDocs\Tests\DocClasses\ChildRecord;
 use SilverStripe\UserDocs\Tests\DocClasses\OtherRecord;
 use SilverStripe\UserDocs\Tests\DocClasses\ParentRecord;
@@ -109,6 +111,76 @@ class UserDocsClassResolverTest extends SapphireTest
         ]);
 
         $this->assertSame($expected, UserDocsClassResolver::singleton()->getSlugForParentClass($class));
+    }
+
+    public static function provideGetSlugForAdmin(): array
+    {
+        return [
+            'admin class is used first' => [
+                'classMap' => [
+                    ChildAdmin::class => ['admin'],
+                    ChildRecord::class => ['record'],
+                    BaseAdmin::class => ['base-admin'],
+                ],
+                'modelClass' => ChildRecord::class,
+                'expected' => 'admin',
+            ],
+            'model class is used before the parent classes of the admin class' => [
+                'classMap' => [
+                    ChildRecord::class => ['record/primary', 'record/other'],
+                    BaseAdmin::class => ['base-admin'],
+                ],
+                'modelClass' => ChildRecord::class,
+                'expected' => 'record/primary',
+            ],
+            'parent classes of the model class are used' => [
+                'classMap' => [
+                    BaseRecord::class => ['base-record'],
+                    BaseAdmin::class => ['base-admin'],
+                ],
+                'modelClass' => ChildRecord::class,
+                'expected' => 'base-record',
+            ],
+            'parent classes of the admin class are used last' => [
+                'classMap' => [
+                    BaseAdmin::class => ['base-admin'],
+                ],
+                'modelClass' => ChildRecord::class,
+                'expected' => 'base-admin',
+            ],
+            'no model class' => [
+                'classMap' => [
+                    ChildRecord::class => ['record'],
+                    BaseAdmin::class => ['base-admin'],
+                ],
+                'modelClass' => null,
+                'expected' => 'base-admin',
+            ],
+            'model class that does not exist' => [
+                'classMap' => [
+                    BaseAdmin::class => ['base-admin'],
+                ],
+                'modelClass' => 'Missing\\NotAClass',
+                'expected' => 'base-admin',
+            ],
+            'no docs for the admin or the model' => [
+                'classMap' => [
+                    OtherRecord::class => ['other'],
+                ],
+                'modelClass' => ChildRecord::class,
+                'expected' => null,
+            ],
+        ];
+    }
+
+    #[DataProvider('provideGetSlugForAdmin')]
+    public function testGetSlugForAdmin(array $classMap, ?string $modelClass, ?string $expected): void
+    {
+        $this->useClassMap($classMap);
+
+        $slug = UserDocsClassResolver::singleton()->getSlugForAdmin(ChildAdmin::class, $modelClass);
+
+        $this->assertSame($expected, $slug);
     }
 
     /**

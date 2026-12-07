@@ -84,7 +84,7 @@ A translation or an [override](./overriding_documentation) of a page can leave o
 
 ## Docs for classes
 
-A page can name the classes it documents with the `classes` key in its frontmatter. This is used to show the page from the CMS forms for those classes (see [help in edit forms](#help-in-edit-forms)), and to link [related docs](#related-docs). The value can be one class name or a list of them, so a page can document classes that aren't related to each other:
+A page can name the classes it documents with the `classes` key in its frontmatter. This is used to show the page from the CMS forms and admin sections for those classes (see [help in edit forms](#help-in-edit-forms) and [help in admin sections](#help-in-admin-sections)), and to link [related docs](#related-docs). The value can be one class name or a list of them, so a page can document classes that aren't related to each other:
 
 ```yml
 ---
@@ -120,6 +120,22 @@ When someone edits a record in the CMS, a help button is shown at the top of the
 The button is only shown to users who can view the user docs section.
 
 Links to other pages of documentation open in the panel. Other links open in a new browser tab, so that changes in the edit form aren't lost.
+
+### Help in admin sections
+
+Screens in the CMS that don't edit a record, such as the list of pages or the list of users, can show a help button at the top right of the screen. The button opens the panel with the [main page](#main-page-for-a-class) of the first of these classes that a page names:
+
+1. The class of the admin section, for example `App\Admin\MyAdmin`.
+1. The class of the records in the section and its parent classes. For pages this is `SiteTree`. For a `ModelAdmin` this is the class that the current tab manages.
+1. The parent classes of the admin section class, for example `ModelAdmin`.
+
+For example, the users tab of the security section uses the main page for `SecurityAdmin` if a page names it. If not, it uses the main page for `Member`.
+
+If no page names any of these classes, there is no help button. Screens that edit a record use the button for the record instead (see [help in edit forms](#help-in-edit-forms)).
+
+For some sections, the docs for the class of records don't fit the screens of the section. For example, the archive section lists archived pages, but the main page for `SiteTree` is about editing pages. For these sections, write a page that names the class of the admin section. That page is then used for each screen of the section that doesn't edit a record.
+
+The button is only shown to users who can view the user docs section.
 
 ## Related docs
 

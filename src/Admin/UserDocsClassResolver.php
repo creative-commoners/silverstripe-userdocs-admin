@@ -44,6 +44,29 @@ class UserDocsClassResolver
     }
 
     /**
+     * Get the slug of the main doc for an admin section.
+     * The first of these classes that has docs is used:
+     * the admin class, then the model class and its parent classes, then the parent classes of the admin class.
+     */
+    public function getSlugForAdmin(string $adminClass, ?string $modelClass): ?string
+    {
+        $classes = [$adminClass];
+        // Add the model class and its parent classes
+        if ($modelClass !== null) {
+            foreach (array_reverse(ClassInfo::ancestry($modelClass)) as $class) {
+                $classes[] = $class;
+            }
+        }
+        // Add the parent classes of the admin class
+        $adminAncestry = ClassInfo::ancestry($adminClass);
+        array_pop($adminAncestry);
+        foreach (array_reverse($adminAncestry) as $class) {
+            $classes[] = $class;
+        }
+        return $this->getFirstSlug($classes);
+    }
+
+    /**
      * Get the first slug for the first class that has docs.
      *
      * @param string[] $classes

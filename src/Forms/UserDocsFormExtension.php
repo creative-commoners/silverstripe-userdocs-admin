@@ -36,9 +36,8 @@ class UserDocsFormExtension extends Extension
         if (!$form->hasExtraClass('cms-edit-form')) {
             return null;
         }
-        // The user docs section doesn't need a button to open its own docs
-        $controller = Controller::curr();
-        if (!($controller instanceof LeftAndMain) || $controller instanceof UserDocsAdmin) {
+        // Only forms in the CMS get a button
+        if (!(Controller::curr() instanceof LeftAndMain)) {
             return null;
         }
         // Forms for other data, such as an ArrayData record, have no docs

@@ -155,3 +155,9 @@ $userdocs-panel-tab-width: 2.5rem;
   align-items: center;
   margin-left: $spacer-xs;
 }
+
+// Some headers have info that fills the full width, which puts the button on a new line
+.cms-content-header-info.fill-width:has(+ .userdocs-button-holder) {
+  width: auto;
+  flex-grow: 1;
+}
