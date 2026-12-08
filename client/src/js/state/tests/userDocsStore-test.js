@@ -3,6 +3,7 @@ import {
   back,
   backToStart,
   close,
+  closeIfOpenedByOtherButton,
   closeIfPathChanged,
   collapse,
   expand,
@@ -223,6 +224,23 @@ test('closeIfPathChanged() only closes the panel when the CMS URL path changed',
 
   window.history.replaceState({}, '', '/admin/pages/edit/show/2');
   closeIfPathChanged();
+  expect(getState().isOpen).toBe(false);
+});
+
+test('closeIfOpenedByOtherButton() only closes the panel when another button opened it', () => {
+  open('a', 'section:a');
+
+  closeIfOpenedByOtherButton('section:a');
+  expect(getState().isOpen).toBe(true);
+
+  closeIfOpenedByOtherButton('record:a');
+  expect(getState().isOpen).toBe(false);
+});
+
+test('closeIfOpenedByOtherButton() closes the panel when the screen has no button', () => {
+  open('a', 'section:a');
+
+  closeIfOpenedByOtherButton(null);
   expect(getState().isOpen).toBe(false);
 });
 

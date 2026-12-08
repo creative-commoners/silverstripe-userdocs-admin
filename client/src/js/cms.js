@@ -1,6 +1,17 @@
 /* global jQuery, ss, document, ResizeObserver */
 import './legacy/UserDocsEntwine';
+import Injector from 'lib/Injector';
 import { getElementsOutside, setInert } from './lib/inertOutside';
+import { assetAdminToolbarButton, campaignAdminToolbarButton } from './transforms/toolbarButtons';
+
+// Add the help buttons to the toolbars of the asset admin and campaign admin
+Injector.transform(
+  'userdocs-toolbar-buttons',
+  (updater) => {
+    updater.component('AssetAdminToolbarActions', assetAdminToolbarButton);
+    updater.component('CampaignAdminToolbarActions', campaignAdminToolbarButton);
+  }
+);
 
 // The state of each flyout menu, keyed by the menu element.
 // jQuery removes the data of an element when the element is replaced, so entwine properties

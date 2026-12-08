@@ -94,3 +94,28 @@ export function getSectionSlug(sections, baseUrl, pathname) {
   ));
   return section ? section.userDocsSlugs[relativePath] : null;
 }
+
+/**
+ * Get the slug of the main doc for the main screen of an admin section, from its userDocsSlugs config.
+ *
+ * @param {string} sectionKey The key of the section in the CMS client config
+ * @returns {string|null} The slug, or null if the section has no doc for its main screen
+ */
+export function getSectionMainSlug(sectionKey) {
+  const section = Config.getSection(sectionKey);
+  const slugs = section?.userDocsSlugs;
+  if (!slugs || !section.url || !Object.hasOwn(slugs, section.url)) {
+    return null;
+  }
+  return slugs[section.url];
+}
+
+/**
+ * Get the slug of the main doc for the records of an admin section, from its userDocsRecordSlug config.
+ *
+ * @param {string} sectionKey The key of the section in the CMS client config
+ * @returns {string|null} The slug, or null if the section has no doc for its records
+ */
+export function getSectionRecordSlug(sectionKey) {
+  return Config.getSection(sectionKey)?.userDocsRecordSlug || null;
+}

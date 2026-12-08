@@ -1,5 +1,16 @@
-/* global test, expect, describe */
-import { encodeSlug, getDocTarget, getSectionSlug } from '../docUrls';
+/* global jest, test, expect, describe */
+import Config from 'lib/Config';
+import {
+  encodeSlug,
+  getDocTarget,
+  getSectionMainSlug,
+  getSectionRecordSlug,
+  getSectionSlug,
+} from '../docUrls';
+
+jest.mock('lib/Config', () => ({
+  getSection: jest.fn(),
+}));
 
 const DOCS_URL = 'http://localhost/admin/user-docs/docs';
 
@@ -52,5 +63,40 @@ describe('getSectionSlug()', () => {
     ['key that is a property of all objects', '/', '/constructor', null],
   ])('%s', (name, baseUrl, pathname, expected) => {
     expect(getSectionSlug(sections, baseUrl, pathname)).toBe(expected);
+  });
+});
+
+const mockSection = (section) => Config.getSection.mockReturnValue(section);
+
+describe('getSectionMainSlug()', () => {
+  test('slug for the URL of the section', () => {
+    mockSection({ url: 'admin/assets', userDocsSlugs: { 'admin/assets': 'files/files', 'admin/assets/other': 'files/other' } });
+    expect(getSectionMainSlug('AssetAdmin')).toBe('files/files');
+  });
+
+  test.each([
+    ['no section', undefined],
+    ['no slugs', { url: 'admin/assets' }],
+    ['no URL', { userDocsSlugs: { 'admin/assets': 'files/files' } }],
+    ['no slug for the URL', { url: 'admin/assets', userDocsSlugs: { 'admin/other': 'files/files' } }],
+    ['URL that is a property of all objects', { url: 'constructor', userDocsSlugs: {} }],
+  ])('%s', (name, section) => {
+    mockSection(section);
+    expect(getSectionMainSlug('AssetAdmin')).toBeNull();
+  });
+});
+
+describe('getSectionRecordSlug()', () => {
+  test('slug for the records of the section', () => {
+    mockSection({ userDocsRecordSlug: 'campaigns/campaigns' });
+    expect(getSectionRecordSlug('CampaignAdmin')).toBe('campaigns/campaigns');
+  });
+
+  test.each([
+    ['no section', undefined],
+    ['no record slug', { url: 'admin/campaigns' }],
+  ])('%s', (name, section) => {
+    mockSection(section);
+    expect(getSectionRecordSlug('CampaignAdmin')).toBeNull();
   });
 });

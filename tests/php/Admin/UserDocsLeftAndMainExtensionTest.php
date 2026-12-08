@@ -28,6 +28,37 @@ class UserDocsLeftAndMainExtensionTest extends SapphireTest
         $this->assertSame(['admin/userdocs-test-admin' => 'admin/doc'], $clientConfig['userDocsSlugs']);
     }
 
+    public function testUpdateClientConfigRecordSlug(): void
+    {
+        $this->useSlugs([], [ChildRecord::class => 'record/doc']);
+        $this->logInWithPermission('ADMIN');
+
+        $clientConfig = TestAdmin::singleton()->getClientConfig();
+
+        $this->assertSame('record/doc', $clientConfig['userDocsRecordSlug']);
+    }
+
+    public function testUpdateClientConfigRecordSlugWithoutRecordDocs(): void
+    {
+        $this->useSlugs([], [ParentRecord::class => 'record/doc']);
+        $this->logInWithPermission('ADMIN');
+
+        $clientConfig = TestAdmin::singleton()->getClientConfig();
+
+        $this->assertArrayNotHasKey('userDocsRecordSlug', $clientConfig);
+    }
+
+    public function testUpdateClientConfigRecordSlugWithoutModelClass(): void
+    {
+        TestAdmin::config()->set('model_class', '');
+        $this->useSlugs([], ['' => 'record/doc']);
+        $this->logInWithPermission('ADMIN');
+
+        $clientConfig = TestAdmin::singleton()->getClientConfig();
+
+        $this->assertArrayNotHasKey('userDocsRecordSlug', $clientConfig);
+    }
+
     public function testUpdateClientConfigForUserDocsSection(): void
     {
         $this->useSlugs([UserDocsAdmin::class => ['' => 'cms/basics']]);
@@ -96,22 +127,30 @@ class UserDocsLeftAndMainExtensionTest extends SapphireTest
     {
         $admin = Injector::inst()->get($adminClass);
         $slugs = [];
+        $classSlugs = [];
         if ($hasDocs) {
             $slugs[$adminClass][$admin->getModelClass()] = 'admin/doc';
+            $classSlugs[$admin->getModelClass()] = 'record/doc';
         }
-        $this->useSlugs($slugs);
+        $this->useSlugs($slugs, $classSlugs);
         $this->logInWithPermission($permission);
 
-        $this->assertArrayNotHasKey('userDocsSlugs', $admin->getClientConfig());
+        $clientConfig = $admin->getClientConfig();
+        $this->assertArrayNotHasKey('userDocsSlugs', $clientConfig);
+        $this->assertArrayNotHasKey('userDocsRecordSlug', $clientConfig);
     }
 
     /**
      * Use a resolver with the given slugs.
      *
      * @param array $slugs Slugs keyed by admin class, then by model class
+     * @param array $classSlugs Slugs keyed by record class
      */
-    private function useSlugs(array $slugs): void
+    private function useSlugs(array $slugs, array $classSlugs = []): void
     {
-        Injector::inst()->registerService(new StubUserDocsClassResolver($slugs), UserDocsClassResolver::class);
+        Injector::inst()->registerService(
+            new StubUserDocsClassResolver($slugs, $classSlugs),
+            UserDocsClassResolver::class
+        );
     }
 }

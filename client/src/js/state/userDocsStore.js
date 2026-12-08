@@ -193,6 +193,17 @@ export function getOpenerElement() {
 }
 
 /**
+ * Close the panel if a button other than the given button opened it.
+ *
+ * @param {string|null} buttonKey The key of the button on the current screen, or null if there is no button
+ */
+export function closeIfOpenedByOtherButton(buttonKey) {
+  if (state.isOpen && state.openerKey !== buttonKey) {
+    close();
+  }
+}
+
+/**
  * Close the panel if the CMS has gone to another URL since the panel was opened.
  */
 export function closeIfPathChanged() {
