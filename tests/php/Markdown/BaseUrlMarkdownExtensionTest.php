@@ -224,6 +224,16 @@ class BaseUrlMarkdownExtensionTest extends SapphireTest
         );
     }
 
+    public function testOnDocumentParsedLinksInTildeFolder(): void
+    {
+        $docData = ['slug' => '~drafts/page'] + static::docData();
+
+        $html = $this->convert('[link](other)', $docData);
+
+        // A leading "~" isn't the home directory
+        $this->assertSame('<p><a href="/admin/user-docs/docs/~drafts/other">link</a></p>', trim($html));
+    }
+
     public static function provideOnDocumentParsedImages(): array
     {
         return [

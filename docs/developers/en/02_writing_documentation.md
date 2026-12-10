@@ -78,7 +78,8 @@ You can include any information you want in the frontmatter, but the only inform
 - `extends`: (`true` or a module name) If set, the content from this file is appended to the content from the original instead of replacing it. A module name replaces, removes or translates that module's extension (see [extending documentation](./extending_documentation))
 - `classes`: (class name or list of class names) The classes that the page documents (see [docs for classes](#docs-for-classes))
 - `primary_for`: (class name or list of class names) The classes that this page is the main page for (see [main page for a class](#main-page-for-a-class))
-- `related_docs`: (boolean) Set to `false` to leave out the [related docs](#related-docs) links. Other values have no effect.
+- `show_related_docs`: (boolean) Set to `false` to leave out the [related docs](#related-docs) links. Other values have no effect.
+- `add_related_docs`: (path or list of paths) Pages to add to the [related docs](#related-docs) links
 
 A translation or an [override](./overriding_documentation) of a page can leave out frontmatter keys. Those keys get their values from the file that the translation or override replaces, in the same order that content falls back in (see [localising documentation](./localising_documentation#frontmatter)). This doesn't apply to `title` and `extends`, which only apply to the file they're in. If the translation or override sets a key, its own value is used, even if that value is empty, such as `[]` or `false`.
 
@@ -146,7 +147,29 @@ A "Related docs" heading and a list of links are added to the end of each page. 
 - The child pages of the page.
 - Other pages that name one of the same classes, except pages that contain this page or are inside it in the navigation tree. Main pages come first.
 
-If there are no related docs, the heading isn't added. To leave out the related docs for a page, set `related_docs: false` in its frontmatter.
+If there are no related docs, the heading isn't added. To leave out the related docs for a page, set `show_related_docs: false` in its frontmatter.
+
+### Adding related docs
+
+To add links to the list, use the `add_related_docs` key in the frontmatter. The value can be one path or a list of paths:
+
+```yml
+---
+add_related_docs:
+  - ../other_section/some_page.md
+  - /reference/index.md
+---
+```
+
+Write each entry as a path to a `.md` file, in the same way as in [links between docs](#links-between-docs). Don't URL-encode entries. For example, write `my doc.md` and not `my%20doc.md`.
+
+If an entry isn't valid, it is skipped and a warning is logged when the manifest is built. For example, an entry isn't valid if it isn't a path to a `.md` file, or if it points outside the documentation root.
+
+If the page for a path doesn't exist, the path is skipped without a warning. This lets a page link to a page from an optional module.
+
+The added links come after the automatic links, in the order of the frontmatter. If a page is already in the list, it stays in its place and isn't added again. A page never links to itself.
+
+An [extension](./extending_documentation#extending-pages) can add related docs with `add_related_docs`. These come after the related docs that the page adds. An extension can't remove a related doc.
 
 The related docs aren't part of the page content, so extensions can't add content near the heading (see [adding content near a heading](./extending_documentation#heading-inserts)). Content appended by an extension comes before the related docs.
 

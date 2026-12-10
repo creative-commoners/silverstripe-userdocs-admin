@@ -26,7 +26,9 @@ use SilverStripe\UserDocs\Admin\UserDocsManifest;
  *   - the child docs of the doc
  *   - other docs that name the same classes, except other ancestors and descendants of the doc
  *
- * Set "related_docs: false" in the frontmatter of a doc to leave out the links.
+ * Docs named in the "add_related_docs" key of the doc, or of its extensions, come after these links.
+ *
+ * Set "show_related_docs: false" in the frontmatter of a doc to leave out the links.
  */
 class RelatedDocsExtension implements ExtensionInterface
 {
@@ -66,7 +68,7 @@ class RelatedDocsExtension implements ExtensionInterface
      */
     public function addRelatedDocs(DocumentParsedEvent $event): void
     {
-        if (($this->docData['frontMatter']['related_docs'] ?? true) === false) {
+        if (($this->docData['frontMatter']['show_related_docs'] ?? true) === false) {
             return;
         }
         $allDocData = UserDocsManifest::singleton()->getLocalisedDocData();
@@ -137,6 +139,10 @@ class RelatedDocsExtension implements ExtensionInterface
                     $related[] = $classSlug;
                 }
             }
+        }
+        // add docs named in the frontmatter
+        foreach ($manifest->getAddedRelatedDocSlugs($this->docData) as $addedSlug) {
+            $related[] = $addedSlug;
         }
         $related = array_filter(
             array_unique($related),

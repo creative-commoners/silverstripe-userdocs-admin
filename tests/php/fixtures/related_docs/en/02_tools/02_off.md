@@ -1,6 +1,6 @@
 ---
 classes: SilverStripe\UserDocs\Tests\DocClasses\ChildRecord
-related_docs: false
+show_related_docs: false
 ---
 
 # Off

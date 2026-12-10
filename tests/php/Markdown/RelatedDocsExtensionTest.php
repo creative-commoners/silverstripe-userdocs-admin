@@ -106,6 +106,51 @@ class RelatedDocsExtensionTest extends SapphireTest
         $this->assertStringNotContainsString('<ul>', $html);
     }
 
+    public static function provideAddRelatedDocsWithAddedDocs(): array
+    {
+        return [
+            'added docs come last, in frontmatter order' => [
+                'slug' => 'guides/intro',
+                // The parent doc is already in the automatic links, so it stays first and isn't added again.
+                // The missing doc and the doc itself aren't added.
+                'expected' => ['guides', 'reference/cli', 'guides/setup'],
+            ],
+            'added docs come after the automatic links' => [
+                'slug' => 'reference',
+                // The child docs are automatic.
+                'expected' => ['reference/api', 'reference/cli', 'guides/setup'],
+            ],
+            'turned off in the frontmatter' => [
+                'slug' => 'off',
+                'expected' => [],
+            ],
+        ];
+    }
+
+    #[DataProvider('provideAddRelatedDocsWithAddedDocs')]
+    public function testAddRelatedDocsWithAddedDocs(string $slug, array $expected): void
+    {
+        $this->useDocs([$this->fixturePath('add_related_docs_render')]);
+
+        $html = $this->renderDoc($slug);
+
+        $this->assertSame($expected, $this->getRelatedLinks($html));
+    }
+
+    public function testAddRelatedDocsWithAddedDocsFromExtension(): void
+    {
+        $html = $this->renderDocFromModules(
+            [
+                $this->fixturePath('add_related_docs_extensions/module_page'),
+                $this->fixturePath('add_related_docs_extensions/module_extension'),
+            ],
+            'section/page'
+        );
+
+        // The links from the extension come after the ones from the doc
+        $this->assertSame(['section', 'section/own', 'section/extra'], $this->getRelatedLinks($html));
+    }
+
     public function testAddRelatedDocsHeading(): void
     {
         $this->useDocs([$this->fixturePath('related_docs')]);
@@ -169,21 +214,13 @@ class RelatedDocsExtensionTest extends SapphireTest
         array $expectedContent,
         array $expectedLinks
     ): void {
-        $modulePaths = [
-            $this->fixturePath('related_docs_extensions/module_page'),
-            $this->fixturePath('related_docs_extensions/module_extension'),
-        ];
-        $moduleManifest = new ModuleManifest(BASE_PATH);
-        foreach ($modulePaths as $modulePath) {
-            $moduleManifest->addModule($modulePath);
-        }
-        ModuleLoader::inst()->pushManifest($moduleManifest);
-        try {
-            $this->useDocs(array_map(fn (string $path) => Path::join($path, 'docs'), $modulePaths));
-            $html = $this->renderDoc($slug);
-        } finally {
-            ModuleLoader::inst()->popManifest();
-        }
+        $html = $this->renderDocFromModules(
+            [
+                $this->fixturePath('related_docs_extensions/module_page'),
+                $this->fixturePath('related_docs_extensions/module_extension'),
+            ],
+            $slug
+        );
 
         // The related docs come after all other content, even though they're added after the extension content
         $previousPosition = -1;
@@ -194,6 +231,26 @@ class RelatedDocsExtensionTest extends SapphireTest
         }
         $this->assertGreaterThan($previousPosition, strpos($html, '<h2 id="userdocs-related-docs"'));
         $this->assertSame($expectedLinks, $this->getRelatedLinks($html));
+    }
+
+    /**
+     * Render a doc with the given modules installed. Their documentation roots are the "docs" folders.
+     *
+     * @param string[] $modulePaths
+     */
+    private function renderDocFromModules(array $modulePaths, string $slug): string
+    {
+        $moduleManifest = new ModuleManifest(BASE_PATH);
+        foreach ($modulePaths as $modulePath) {
+            $moduleManifest->addModule($modulePath);
+        }
+        ModuleLoader::inst()->pushManifest($moduleManifest);
+        try {
+            $this->useDocs(array_map(fn (string $path) => Path::join($path, 'docs'), $modulePaths));
+            return $this->renderDoc($slug);
+        } finally {
+            ModuleLoader::inst()->popManifest();
+        }
     }
 
     /**

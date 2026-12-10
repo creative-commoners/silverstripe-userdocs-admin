@@ -1559,6 +1559,129 @@ class UserDocsManifestTest extends SapphireTest
         );
     }
 
+    public static function provideGetAddedRelatedDocSlugs(): array
+    {
+        return [
+            'paths in an index file are relative to its folder, or to the locale folder if they start with "/"' => [
+                'slug' => 'main',
+                'expected' => ['main/child', 'other/item', 'other', 'main/sub'],
+            ],
+            'one path as a string is relative to the folder of the file' => [
+                'slug' => 'main/leaf',
+                'expected' => ['main/sibling'],
+            ],
+            'numeric prefixes are removed from a path in a parent folder' => [
+                'slug' => 'main/parent_path',
+                'expected' => ['other/item'],
+            ],
+            'second number prefix in the folder name is kept' => [
+                'slug' => '2024_reports/a',
+                'expected' => ['2024_reports/b'],
+            ],
+            'entries are file paths, so percent signs are kept' => [
+                'slug' => 'main/encoded',
+                'expected' => ['main/my%20doc'],
+            ],
+            'anchors are dropped' => [
+                'slug' => 'main/anchor',
+                'expected' => ['main/sibling', 'main/other'],
+            ],
+            'docs that do not exist are included' => [
+                'slug' => 'main/missing',
+                'expected' => ['main/not_there'],
+            ],
+            'invalid entries are left out' => [
+                'slug' => 'main/invalid',
+                'expected' => ['main/valid'],
+            ],
+            'value that is not a string or a list' => [
+                'slug' => 'main/scalar',
+                'expected' => [],
+            ],
+            'a "~" at the start of a path is not the home directory' => [
+                'slug' => 'main/tilde',
+                'expected' => ['~drafts', '~notes'],
+            ],
+            'empty list' => [
+                'slug' => 'main/empty',
+                'expected' => [],
+            ],
+            'key is not set' => [
+                'slug' => 'main/none',
+                'expected' => [],
+            ],
+        ];
+    }
+
+    #[DataProvider('provideGetAddedRelatedDocSlugs')]
+    public function testGetAddedRelatedDocSlugs(string $slug, array $expected): void
+    {
+        $warnings = $this->captureWarnings();
+        $manifest = new UserDocsManifest();
+        $manifest->regenerate([$this->fixturePath('add_related_docs')], true);
+        $warnings->exchangeArray([]);
+
+        $slugs = $manifest->getAddedRelatedDocSlugs($manifest->getLocalisedDocData()[$slug]);
+
+        $this->assertSame($expected, $slugs);
+        // Warnings are only logged when the manifest is generated
+        $this->assertEmpty($warnings->getArrayCopy());
+    }
+
+    public function testGetAddedRelatedDocSlugsWithExtensions(): void
+    {
+        $manifest = $this->regenerateForModules(['module_page', 'module_extension'], 'add_related_docs_extensions');
+
+        $slugs = $manifest->getAddedRelatedDocSlugs($manifest->getLocalisedDocData()['section/page']);
+
+        // The extension adds its entries after the ones of the doc. Duplicates are removed when the list is rendered.
+        $this->assertSame(['section/own', 'section/extra', 'section/own'], $slugs);
+    }
+
+    public function testRegenerateWarnsAboutAddedRelatedDocs(): void
+    {
+        $warnings = $this->captureWarnings();
+        $manifest = new UserDocsManifest();
+
+        $manifest->regenerate([$this->fixturePath('add_related_docs')], true);
+
+        $mainPath = $this->fixturePath('add_related_docs/en/01_main');
+        $invalid = 'an invalid "add_related_docs"';
+        $notDoc = 'It is not a link to a doc.';
+        $outside = 'It is outside the documentation root.';
+        $withAnchor = 'with an anchor. The anchor is ignored.';
+        $expected = [
+            "Documentation at $mainPath/04_anchor.md has an \"add_related_docs\" entry \"sibling.md#details\""
+                . " $withAnchor",
+            "Documentation at $mainPath/04_anchor.md has an \"add_related_docs\" entry \"other.md#\" $withAnchor",
+            "Documentation at $mainPath/06_invalid.md has $invalid entry \"sibling.txt\". $notDoc",
+            "Documentation at $mainPath/06_invalid.md has $invalid entry \"https://example.com/a.md\". $notDoc",
+            "Documentation at $mainPath/06_invalid.md has $invalid entry \"//example.com/a.md\". $notDoc",
+            "Documentation at $mainPath/06_invalid.md has $invalid entry \"sibling.md?x=1\". $notDoc",
+            "Documentation at $mainPath/06_invalid.md has $invalid entry. It is not a string.",
+            "Documentation at $mainPath/06_invalid.md has $invalid entry. It is not a string.",
+            "Documentation at $mainPath/06_invalid.md has $invalid entry \"../../../x.md\". $outside",
+            "Documentation at $mainPath/06_invalid.md has $invalid entry \"/../x.md\". $outside",
+            "Documentation at $mainPath/07_scalar.md has $invalid value. It must be a string or a list of strings.",
+            "Documentation at $mainPath/11_root_path.md has $invalid entry \"../../index.md\". $outside",
+        ];
+        // Valid paths to docs that don't exist, empty lists and docs without the key have no warning
+        $this->assertEqualsCanonicalizing($expected, $warnings->getArrayCopy());
+    }
+
+    public function testRegenerateWarnsAboutAddedRelatedDocsInExtensions(): void
+    {
+        $warnings = $this->captureWarnings();
+
+        $this->regenerateForModules(['module_page', 'module_extension'], 'add_related_docs_extensions');
+
+        $extensionPath = $this->fixturePath('add_related_docs_extensions/module_extension')
+            . '/docs/en/01_section/01_page.md';
+        $expected = "Documentation at $extensionPath has an invalid \"add_related_docs\" entry \"page.txt\"."
+            . ' It is not a link to a doc.';
+        $this->assertSame([$expected], $warnings->getArrayCopy());
+    }
+
     public function testGetLocalisedClassMap(): void
     {
         $manifest = new UserDocsManifest();

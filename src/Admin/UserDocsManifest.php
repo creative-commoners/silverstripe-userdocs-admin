@@ -23,6 +23,7 @@ use SilverStripe\Core\Manifest\ModuleLoader;
 use SilverStripe\Core\Manifest\ModuleResourceLoader;
 use SilverStripe\Core\Path;
 use SilverStripe\i18n\i18n;
+use SilverStripe\UserDocs\Markdown\LinkFixerEventHandler;
 use Symfony\Component\Filesystem\Path as FilesystemPath;
 
 /**
@@ -196,6 +197,7 @@ class UserDocsManifest implements Flushable
         $finder->find(BASE_PATH);
         $docData = $this->resolveExtensionKeys($docData);
         $this->warnAboutDocsWithoutContent($docData);
+        $this->warnAboutAddedRelatedDocs($docData);
         $data = [
             'docData' => $this->sortModulesByPriority($docData),
             'generationID' => bin2hex(random_bytes(8)),
@@ -314,6 +316,22 @@ class UserDocsManifest implements Flushable
                             'Documentation at ' . $docDatum['filePath'] . ' has no content'
                         );
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * Log a warning for each invalid entry, and each entry with an anchor, in the "add_related_docs" key
+     * of any doc or extension. A valid entry for a doc that doesn't exist gets no warning,
+     * because the doc can be in an optional module.
+     */
+    private function warnAboutAddedRelatedDocs(array $data): void
+    {
+        foreach ($data as $moduleData) {
+            foreach ($moduleData as $localeData) {
+                foreach ($localeData as $docDatum) {
+                    $this->resolveAddedRelatedDocs($docDatum, true);
                 }
             }
         }
@@ -868,6 +886,80 @@ class UserDocsManifest implements Flushable
             $classes += $this->normaliseClassNames($extension['frontMatter']['classes'] ?? []);
         }
         return $classes;
+    }
+
+    /**
+     * Get the slugs of the docs named in the "add_related_docs" key of a doc.
+     * The slugs named by the extensions of the doc come after them.
+     * Invalid entries are left out. A warning for them is logged when the manifest is generated.
+     * The docs for the slugs might not exist.
+     *
+     * @param array $docDatum Doc data from getLocalisedDocData() or getDocData()
+     * @return string[]
+     */
+    public function getAddedRelatedDocSlugs(array $docDatum): array
+    {
+        $slugs = $this->resolveAddedRelatedDocs($docDatum, false);
+        foreach ($docDatum['extensions'] ?? [] as $extension) {
+            foreach ($this->resolveAddedRelatedDocs($extension, false) as $slug) {
+                $slugs[] = $slug;
+            }
+        }
+        return $slugs;
+    }
+
+    /**
+     * Get the slugs for the "add_related_docs" key in the frontmatter of one doc or extension.
+     * Paths are resolved in the same way as links between docs.
+     *
+     * @param bool $logWarnings Whether to log a warning for each invalid entry and each entry with an anchor
+     * @return string[] The slugs of the valid entries
+     */
+    private function resolveAddedRelatedDocs(array $docDatum, bool $logWarnings): array
+    {
+        $slugs = [];
+        $logger = $logWarnings ? Injector::inst()->get(LoggerInterface::class) : null;
+        $warningStart = "Documentation at {$docDatum['filePath']} has";
+        $value = $docDatum['frontMatter']['add_related_docs'] ?? [];
+        if (is_string($value)) {
+            $value = [$value];
+        }
+        if (!is_array($value)) {
+            $logger?->warning("$warningStart an invalid \"add_related_docs\" value."
+                . ' It must be a string or a list of strings.');
+            return $slugs;
+        }
+        $dir = $docDatum['isIndex'] ? $docDatum['slug'] : dirname($docDatum['slug']);
+        foreach ($value as $entry) {
+            if (!is_string($entry)) {
+                $logger?->warning("$warningStart an invalid \"add_related_docs\" entry. It is not a string.");
+                continue;
+            }
+            if (
+                preg_match(LinkFixerEventHandler::EXTERNAL_URL_PATTERN, $entry)
+                || !preg_match(LinkFixerEventHandler::DOC_LINK_PATTERN, $entry, $matches)
+            ) {
+                $logger?->warning("$warningStart an invalid \"add_related_docs\" entry \"$entry\"."
+                    . ' It is not a link to a doc.');
+                continue;
+            }
+            // Same as links between docs: the slug is made from the path in the entry, then joined to the folder
+            $slug = $this->getSlugForPath($matches['path']);
+            $slug = str_starts_with($slug, '/') ? ltrim($slug, '/') : "$dir/$slug";
+            // The "./" prefix stops a leading "~" from being read as the home directory
+            $slug = FilesystemPath::canonicalize("./$slug");
+            if ($slug === '..' || str_starts_with($slug, '../')) {
+                $logger?->warning("$warningStart an invalid \"add_related_docs\" entry \"$entry\"."
+                    . ' It is outside the documentation root.');
+                continue;
+            }
+            if (isset($matches['anchor'])) {
+                $logger?->warning("$warningStart an \"add_related_docs\" entry \"$entry\" with an anchor."
+                    . ' The anchor is ignored.');
+            }
+            $slugs[] = $slug;
+        }
+        return $slugs;
     }
 
     /**

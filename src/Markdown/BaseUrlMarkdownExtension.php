@@ -227,7 +227,8 @@ class BaseUrlMarkdownExtension implements ExtensionInterface, ConfigurationAware
             $dir = $docData['isIndex'] ? $docData['slug'] : dirname($docData['slug']);
             // Keep any query string or anchor out of the path so it can't change how the path resolves
             $pathLength = strcspn($url, '?#');
-            $urlParts[] = Path::join(UserDocsManifest::encodeSlug($dir), substr($url, 0, $pathLength))
+            // The "./" prefix stops a leading "~" from being read as the home directory
+            $urlParts[] = Path::join('./' . UserDocsManifest::encodeSlug($dir), substr($url, 0, $pathLength))
                 . substr($url, $pathLength);
         }
 
