@@ -81,6 +81,14 @@ async function openPanel(slug, buttonKey = null) {
 }
 
 /**
+ * Press and release escape as a browser does. The key is released on the element that has focus at that time.
+ */
+function pressEscape(element) {
+  fireEvent.keyDown(element, { key: 'Escape' });
+  fireEvent.keyUp(document.activeElement, { key: 'Escape' });
+}
+
+/**
  * Click the element, and get whether the panel stopped the browser from following the link.
  * The browser's default action is always stopped afterwards, because jsdom can't follow links.
  */
@@ -402,7 +410,7 @@ test('UserDocsPanel closes when escape is pressed inside it, and focus goes back
   const unregister = registerButton('form:pages/page', button);
   await openPanel('pages/page', 'form:pages/page');
 
-  fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+  pressEscape(document.activeElement);
 
   expect(getState().isOpen).toBe(false);
   expect(screen.queryByRole('complementary')).toBeNull();
@@ -411,13 +419,33 @@ test('UserDocsPanel closes when escape is pressed inside it, and focus goes back
   button.remove();
 });
 
+test('UserDocsPanel does not pass escape on to the element that gets focus when it closes', async () => {
+  // A modal that closes when escape is released in it, with the button that opened the panel
+  const modal = document.createElement('div');
+  const button = document.createElement('button');
+  modal.appendChild(button);
+  document.body.appendChild(modal);
+  const modalKeyUp = jest.fn();
+  modal.addEventListener('keyup', modalKeyUp);
+  const unregister = registerButton('form:pages/page', button);
+  await openPanel('pages/page', 'form:pages/page');
+
+  pressEscape(document.activeElement);
+
+  expect(getState().isOpen).toBe(false);
+  expect(document.activeElement).toBe(button);
+  expect(modalKeyUp).not.toHaveBeenCalled();
+  unregister();
+  modal.remove();
+});
+
 test('UserDocsPanel ignores escape outside it', async () => {
   const outside = document.createElement('input');
   document.body.appendChild(outside);
   await openPanel('pages/page');
   outside.focus();
 
-  fireEvent.keyDown(outside, { key: 'Escape' });
+  pressEscape(outside);
 
   expect(getState().isOpen).toBe(true);
   outside.remove();
@@ -495,7 +523,7 @@ test.each([
   ['the close button on its tab', () => {
     fireEvent.click(within(document.querySelector('.userdocs-panel__tab')).getByLabelText('Close Help centre'));
   }],
-  ['escape', () => fireEvent.keyDown(document.activeElement, { key: 'Escape' })],
+  ['escape', () => pressEscape(document.activeElement)],
 ])('UserDocsPanel closes with %s while collapsed, and focus goes back to the button', async (name, closeFn) => {
   const button = document.createElement('button');
   document.body.appendChild(button);

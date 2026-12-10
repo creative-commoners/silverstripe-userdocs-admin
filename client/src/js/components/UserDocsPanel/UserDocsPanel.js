@@ -358,18 +358,20 @@ const UserDocsPanel = ({ fetchDocFn = fetchDoc, showLoginDialogFn = showLoginDia
     return () => setInert(elements, false);
   }, [isOpen, isCollapsed, coversScreen]);
 
-  // Close the panel when escape is pressed inside it or its tab
+  // Close the panel when escape is released inside it or its tab.
+  // Modals close on keyup. If the panel closed on keydown, focus would go back to a button in a modal
+  // before the keyup, and the keyup would then close the modal too.
   useEffect(() => {
     if (!isOpen) {
       return undefined;
     }
-    const handleKeyDown = (event) => {
+    const handleKeyUp = (event) => {
       if (event.key === 'Escape' && holderRef.current?.contains(document.activeElement)) {
         close();
       }
     };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    document.addEventListener('keyup', handleKeyUp);
+    return () => document.removeEventListener('keyup', handleKeyUp);
   }, [isOpen]);
 
   /**

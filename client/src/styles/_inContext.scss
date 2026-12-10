@@ -1,14 +1,14 @@
 $userdocs-panel-tab-width: 2.5rem;
 
 // The in-context docs panel, which slides in over the right side of the CMS.
-// It is above the CMS menu, but below modals.
+// It is above the CMS menu and modals, but below toasts and the login dialog.
 // It has a tab on its left edge, which stays at the edge of the CMS when the panel collapses.
 .userdocs-panel {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: $zindex-menu + 10;
+  z-index: $zindex-modal + 1;
   width: 50%;
   max-width: 720px;
   animation: userdocs-panel-slide-in .2s ease-out;
@@ -27,6 +27,12 @@ $userdocs-panel-tab-width: 2.5rem;
     animation: none;
     transition: none;
   }
+}
+
+// The login dialog must stay above the panel, so that users can log in again.
+// While the dialog is open, the panel goes below all modals.
+body:has(.login-dialog) .userdocs-panel {
+  z-index: $zindex-modal - 1;
 }
 
 .userdocs-panel--collapsed {
@@ -160,4 +166,11 @@ $userdocs-panel-tab-width: 2.5rem;
 .cms-content-header-info.fill-width:has(+ .userdocs-button-holder) {
   width: auto;
   flex-grow: 1;
+}
+
+// The button is on its own row at the right of the form
+.userdocs-form-button-holder {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: $spacer-xs;
 }

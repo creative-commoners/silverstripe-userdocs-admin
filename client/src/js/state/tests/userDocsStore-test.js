@@ -1,14 +1,15 @@
-/* global test, expect, beforeEach, jest, document, window */
+/* global describe, test, expect, beforeEach, afterEach, jest, document, window */
 import {
   back,
   backToStart,
   close,
-  closeIfOpenedByOtherButton,
   closeIfPathChanged,
+  closeIfScreenChanged,
   collapse,
   expand,
   getOpenerElement,
   getState,
+  hasHeaderButtonForSlug,
   navigate,
   open,
   registerButton,
@@ -227,20 +228,38 @@ test('closeIfPathChanged() only closes the panel when the CMS URL path changed',
   expect(getState().isOpen).toBe(false);
 });
 
-test('closeIfOpenedByOtherButton() only closes the panel when another button opened it', () => {
+test('closeIfScreenChanged() keeps the panel open for the button that opened it', () => {
+  open('a', 'section:a');
+  window.history.replaceState({}, '', '/admin/pages/edit/show/2');
+
+  closeIfScreenChanged('section:a');
+
+  expect(getState().isOpen).toBe(true);
+});
+
+test('closeIfScreenChanged() keeps the panel open for another button on the same path', () => {
   open('a', 'section:a');
 
-  closeIfOpenedByOtherButton('section:a');
-  expect(getState().isOpen).toBe(true);
+  closeIfScreenChanged('record:a');
 
-  closeIfOpenedByOtherButton('record:a');
+  expect(getState().isOpen).toBe(true);
+});
+
+test('closeIfScreenChanged() closes the panel for another button on another path', () => {
+  open('a', 'section:a');
+  window.history.replaceState({}, '', '/admin/pages/edit/show/2');
+
+  closeIfScreenChanged('record:a');
+
   expect(getState().isOpen).toBe(false);
 });
 
-test('closeIfOpenedByOtherButton() closes the panel when the screen has no button', () => {
+test('closeIfScreenChanged() closes the panel on another path when the screen has no button', () => {
   open('a', 'section:a');
+  window.history.replaceState({}, '', '/admin/pages/edit/show/2');
 
-  closeIfOpenedByOtherButton(null);
+  closeIfScreenChanged(null);
+
   expect(getState().isOpen).toBe(false);
 });
 
@@ -253,4 +272,67 @@ test('reloadAfterLogin() counts logins while the panel is open', () => {
   reloadAfterLogin();
 
   expect(getState().loginCount).toBe(2);
+});
+
+describe('hasHeaderButtonForSlug()', () => {
+  const unregisterFunctions = [];
+  const register = (key, slug, isFormButton) => {
+    unregisterFunctions.push(registerButton(key, document.createElement('button'), slug, isFormButton));
+    return unregisterFunctions[unregisterFunctions.length - 1];
+  };
+
+  afterEach(() => {
+    unregisterFunctions.splice(0).forEach((unregister) => unregister());
+  });
+
+  test('is true for a registered button that is not a form button', () => {
+    register('section:doc', 'doc', false);
+
+    expect(hasHeaderButtonForSlug('doc')).toBe(true);
+  });
+
+  test('is false for a form button', () => {
+    register('form:doc', 'doc', true);
+
+    expect(hasHeaderButtonForSlug('doc')).toBe(false);
+  });
+
+  test.each([
+    ['another slug', 'other'],
+    ['a missing slug', undefined],
+  ])('is false for %s', (name, slug) => {
+    register('section:doc', 'doc', false);
+
+    expect(hasHeaderButtonForSlug(slug)).toBe(false);
+  });
+
+  test('is false after the header button unregisters', () => {
+    const unregister = register('section:doc', 'doc', false);
+    unregister();
+
+    expect(hasHeaderButtonForSlug('doc')).toBe(false);
+  });
+});
+
+test('registerButton() notifies subscribers when a button registers and unregisters', () => {
+  const listener = jest.fn();
+  const unsubscribe = subscribe(listener);
+
+  const unregister = registerButton('section:doc', document.createElement('button'), 'doc', false);
+  expect(listener).toHaveBeenCalledTimes(1);
+  unregister();
+  expect(listener).toHaveBeenCalledTimes(2);
+  unsubscribe();
+});
+
+test('getOpenerElement() returns the registered element of the button that opened the panel', () => {
+  const button = document.createElement('button');
+  document.body.appendChild(button);
+  const unregister = registerButton('section:doc', button, 'doc', false);
+
+  open('doc', 'section:doc');
+
+  expect(getOpenerElement()).toBe(button);
+  unregister();
+  button.remove();
 });

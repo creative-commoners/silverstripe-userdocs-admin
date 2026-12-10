@@ -30,8 +30,12 @@ const expectButtonBeforeOriginal = () => {
   expect(screen.getByRole('button').nextElementSibling).toBe(screen.getByTestId('original'));
 };
 
+// Change the URL without a page load, as the React sections do when they change screen
+const goTo = (path) => window.history.replaceState({}, '', path);
+
 beforeEach(() => {
   jest.clearAllMocks();
+  goTo('/admin/start');
   const mainSlugs = {
     'SilverStripe\\AssetAdmin\\Controller\\AssetAdmin': 'files/doc',
     'SilverStripe\\CampaignAdmin\\CampaignAdmin': 'campaigns/doc',
@@ -81,14 +85,26 @@ describe('assetAdminToolbarButton()', () => {
   test('keeps the panel open when the user goes to another folder', () => {
     const { rerender } = render(<Wrapped type="admin" folderId={3} />);
     clickButton();
+    goTo('/admin/assets/show/4');
 
     rerender(<Wrapped type="admin" folderId={4} />);
 
     expect(getState().isOpen).toBe(true);
   });
 
+  test('closes a panel that a form button opened when the URL changes', () => {
+    const { rerender } = render(<Wrapped type="admin" folderId={3} />);
+    open('files/file', 'FileForm_1:files/file');
+    goTo('/admin/assets/show/4');
+
+    rerender(<Wrapped type="admin" folderId={4} />);
+
+    expect(getState().isOpen).toBe(false);
+  });
+
   test('does not close a panel that was opened outside the insert media modal', () => {
     open('pages/page', 'form:pages/page');
+    goTo('/admin/pages/edit/show/2');
 
     render(<Wrapped type="insert-media" folderId={3} />);
 
@@ -113,6 +129,35 @@ describe('campaignAdminToolbarButton()', () => {
     expect(getOriginalProps()).toEqual({ view, campaignId: 5 });
   });
 
+  test('closes a panel that the list button opened when the user goes to the edit view', () => {
+    const { rerender } = render(<Wrapped view="index" />);
+    clickButton();
+    goTo('/admin/campaigns/set/5/edit');
+
+    rerender(<Wrapped view="edit" campaignId={5} />);
+
+    expect(getState().isOpen).toBe(false);
+  });
+
+  test('closes a panel that a form button opened when the URL changes and the toolbar key stays the same', () => {
+    const { rerender } = render(<Wrapped view="show" campaignId={5} />);
+    open('changeset/doc', 'LinkForm_1:changeset/doc');
+    goTo('/admin/campaigns/set/6/show');
+
+    rerender(<Wrapped view="show" campaignId={6} />);
+
+    expect(getState().isOpen).toBe(false);
+  });
+
+  test('keeps a panel that a form button opened when the URL does not change', () => {
+    const { rerender } = render(<Wrapped view="show" campaignId={5} />);
+    open('changeset/doc', 'LinkForm_1:changeset/doc');
+
+    rerender(<Wrapped view="show" campaignId={6} />);
+
+    expect(getState().isOpen).toBe(true);
+  });
+
   test('adds the button before the original component', () => {
     render(<Wrapped view="index" />);
 
@@ -135,8 +180,9 @@ describe('campaignAdminToolbarButton()', () => {
     expect(getOriginalProps()).toEqual({ view: 'show' });
   });
 
-  test('closes a panel that another button opened when the toolbar is shown', () => {
+  test('closes a panel that another button opened on another screen when the toolbar is shown', () => {
     open('pages/page', 'form:pages/page');
+    goTo('/admin/campaigns');
 
     render(<Wrapped view="index" />);
 
@@ -146,6 +192,7 @@ describe('campaignAdminToolbarButton()', () => {
   test('closes the panel when the user goes from the list to a campaign', () => {
     const { rerender } = render(<Wrapped view="index" />);
     clickButton();
+    goTo('/admin/campaigns/set/5/show');
 
     rerender(<Wrapped view="show" campaignId={5} />);
 
@@ -155,6 +202,7 @@ describe('campaignAdminToolbarButton()', () => {
   test('keeps the panel open when the user goes from showing a campaign to editing it', () => {
     const { rerender } = render(<Wrapped view="show" campaignId={5} />);
     clickButton();
+    goTo('/admin/campaigns/set/5/edit');
 
     rerender(<Wrapped view="edit" campaignId={5} />);
 
@@ -165,6 +213,7 @@ describe('campaignAdminToolbarButton()', () => {
     const { rerender } = render(<Wrapped view="show" campaignId={5} />);
     clickButton();
     getSectionMainSlug.mockReturnValue(null);
+    goTo('/admin/campaigns');
 
     rerender(<Wrapped view="index" />);
 
@@ -173,6 +222,7 @@ describe('campaignAdminToolbarButton()', () => {
 
   test('does not add the button or close the panel for an unknown view', () => {
     open('pages/page', 'form:pages/page');
+    goTo('/admin/campaigns/other');
 
     render(<Wrapped view="other" />);
 

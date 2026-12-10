@@ -28,7 +28,7 @@ const initialState = {
 
 let state = initialState;
 
-// The buttons that are in the page, keyed by their button key.
+// The buttons that are in the page, keyed by their button key. Each value has the element, the slug and isFormButton.
 // A button that is rendered again in the same place, for example after a form is saved, uses the same key.
 // So focus can go back to the button that opened the panel, even if it was replaced.
 const buttonElements = new Map();
@@ -39,9 +39,13 @@ let lastOpenerKey = null;
 
 const listeners = new Set();
 
+function notifyListeners() {
+  listeners.forEach((listener) => listener());
+}
+
 function setState(changes) {
   state = { ...state, ...changes };
-  listeners.forEach((listener) => listener());
+  notifyListeners();
 }
 
 export function getState() {
@@ -63,16 +67,39 @@ export function subscribe(listener) {
  *
  * @param {string} buttonKey A key that is the same each time the button is rendered in the same place
  * @param {HTMLElement} element
+ * @param {string} slug The doc that the button opens
+ * @param {boolean} isFormButton True if the button is in a form, false if it is in a toolbar or header
  * @returns {function} A function that removes the button
  */
-export function registerButton(buttonKey, element) {
-  buttonElements.set(buttonKey, element);
+export function registerButton(buttonKey, element, slug, isFormButton = false) {
+  const button = { element, slug, isFormButton };
+  buttonElements.set(buttonKey, button);
+  notifyListeners();
   return () => {
     // A button that replaced this one can have registered already
-    if (buttonElements.get(buttonKey) === element) {
+    if (buttonElements.get(buttonKey) === button) {
       buttonElements.delete(buttonKey);
+      notifyListeners();
     }
   };
+}
+
+/**
+ * Check if the page has a toolbar or header button for the doc. Form buttons do not count.
+ *
+ * @param {string|undefined} slug
+ * @returns {boolean}
+ */
+export function hasHeaderButtonForSlug(slug) {
+  if (!slug) {
+    return false;
+  }
+  for (const button of buttonElements.values()) {
+    if (!button.isFormButton && button.slug === slug) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -188,19 +215,8 @@ export function reloadAfterLogin() {
  * @returns {HTMLElement|null}
  */
 export function getOpenerElement() {
-  const element = lastOpenerKey === null ? null : buttonElements.get(lastOpenerKey);
+  const element = lastOpenerKey === null ? null : buttonElements.get(lastOpenerKey)?.element;
   return element?.isConnected ? element : null;
-}
-
-/**
- * Close the panel if a button other than the given button opened it.
- *
- * @param {string|null} buttonKey The key of the button on the current screen, or null if there is no button
- */
-export function closeIfOpenedByOtherButton(buttonKey) {
-  if (state.isOpen && state.openerKey !== buttonKey) {
-    close();
-  }
 }
 
 /**
@@ -209,5 +225,17 @@ export function closeIfOpenedByOtherButton(buttonKey) {
 export function closeIfPathChanged() {
   if (state.isOpen && window.location.pathname !== state.openerPath) {
     close();
+  }
+}
+
+/**
+ * Close the panel if another button opened it and the URL path has changed since.
+ * The panel stays open if the given button opened it.
+ *
+ * @param {string|null} buttonKey The key of the button on the current screen, or null if there is no button
+ */
+export function closeIfScreenChanged(buttonKey) {
+  if (state.openerKey !== buttonKey) {
+    closeIfPathChanged();
   }
 }

@@ -1,27 +1,30 @@
 import React, { useEffect } from 'react';
 import UserDocsButton from '../components/UserDocsButton/UserDocsButton';
 import { getSectionMainSlug, getSectionRecordSlug } from '../lib/docUrls';
-import { closeIfOpenedByOtherButton } from '../state/userDocsStore';
+import { closeIfScreenChanged } from '../state/userDocsStore';
 
 const ASSET_ADMIN_KEY = 'SilverStripe\\AssetAdmin\\Controller\\AssetAdmin';
 const CAMPAIGN_ADMIN_KEY = 'SilverStripe\\CampaignAdmin\\CampaignAdmin';
 
 /**
  * Render the original toolbar actions. If there is a slug, render the help button before them.
- * The section changes screens without a full page load, so the panel closes here if it was opened for another doc.
+ * The section changes screens without a full page load, so the panel closes here when the URL changes,
+ * unless this toolbar's button opened it.
  *
  * @param {object} props
  * @param {Function} props.Component The original toolbar actions component
  * @param {object} props.componentProps The props of the original component
- * @param {string|null} props.slug The slug of the doc to open
+ * @param {string|null} props.slug The slug of the doc to open. If it is null, there is no button.
  * @param {string} props.buttonType Either "section" or "record". This is the first part of the button key.
  */
 const ToolbarWithButton = ({ Component, componentProps, slug, buttonType }) => {
   const buttonKey = slug ? `${buttonType}:${slug}` : null;
+  // The section re-renders the toolbar when its URL changes, so the check runs again then
+  const { pathname } = window.location;
 
   useEffect(() => {
-    closeIfOpenedByOtherButton(buttonKey);
-  }, [buttonKey]);
+    closeIfScreenChanged(buttonKey);
+  }, [buttonKey, pathname]);
 
   if (!buttonKey) {
     return <Component {...componentProps} />;

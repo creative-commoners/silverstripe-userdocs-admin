@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import UserDocsButton from '../UserDocsButton';
-import { close, collapse, getOpenerElement, getState, open } from '../../../state/userDocsStore';
+import { close, collapse, getOpenerElement, getState, hasHeaderButtonForSlug, open } from '../../../state/userDocsStore';
 
 jest.mock('lib/Config', () => ({
   getSection: () => ({
@@ -110,4 +110,28 @@ test('UserDocsButton opens its own doc expanded if another button opened the pan
   expect(getState().slug).toBe('pages/page');
   expect(getState().isCollapsed).toBe(false);
   expect(screen.getByRole('button').getAttribute('aria-expanded')).toBe('true');
+});
+
+test('UserDocsButton counts as a header button for its doc until it unmounts', () => {
+  const { unmount } = render(<UserDocsButton slug="pages/page" buttonKey="section:pages/page" />);
+  expect(hasHeaderButtonForSlug('pages/page')).toBe(true);
+
+  unmount();
+
+  expect(hasHeaderButtonForSlug('pages/page')).toBe(false);
+});
+
+test('UserDocsButton does not count as a header button if it is a form button', () => {
+  render(<UserDocsButton slug="pages/page" buttonKey="form:pages/page" isFormButton />);
+
+  expect(hasHeaderButtonForSlug('pages/page')).toBe(false);
+});
+
+test('UserDocsButton registers its new doc when the slug changes', () => {
+  const { rerender } = render(<UserDocsButton slug="pages/page" buttonKey="section:key" />);
+
+  rerender(<UserDocsButton slug="pages/other" buttonKey="section:key" />);
+
+  expect(hasHeaderButtonForSlug('pages/page')).toBe(false);
+  expect(hasHeaderButtonForSlug('pages/other')).toBe(true);
 });

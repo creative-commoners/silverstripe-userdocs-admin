@@ -2,6 +2,7 @@
 import './legacy/UserDocsEntwine';
 import Injector from 'lib/Injector';
 import { getElementsOutside, setInert } from './lib/inertOutside';
+import { formButton } from './transforms/formButton';
 import { assetAdminToolbarButton, campaignAdminToolbarButton } from './transforms/toolbarButtons';
 
 // Add the help buttons to the toolbars of the asset admin and campaign admin
@@ -10,6 +11,14 @@ Injector.transform(
   (updater) => {
     updater.component('AssetAdminToolbarActions', assetAdminToolbarButton);
     updater.component('CampaignAdminToolbarActions', campaignAdminToolbarButton);
+  }
+);
+
+// Add the help button to React forms that have a doc
+Injector.transform(
+  'userdocs-form-button',
+  (updater) => {
+    updater.component('Form', formButton);
   }
 );
 
