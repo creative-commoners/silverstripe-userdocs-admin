@@ -122,6 +122,20 @@ The button is only shown to users who can view the user docs section.
 
 Links to other pages of documentation open in the panel. Other links open in a new browser tab, so that changes in the edit form aren't lost.
 
+#### Screens that show help for another class
+
+Some screens show help about a different class than the record. For example, the history screen in the Pages section shows a `SiteTree` record, but the help on that screen is about the history viewer. `silverstripe/versioned-admin` maps that screen and its version forms to `SilverStripe\VersionedAdmin\Controllers\HistoryViewerController`, so they show the [main page](#main-page-for-a-class) for that class. A page must name the mapped class itself in its [`classes`](#docs-for-classes). Parent classes of the mapped class are not checked. If no page names the mapped class, the screen shows the main page for the class of the record.
+
+To add a screen, map the controller that builds its forms to the class whose help it shows. Use the fully qualified class names:
+
+```yml
+SilverStripe\Forms\Form:
+  controller_doc_classes:
+    'App\Admin\MyController': 'App\Admin\MyController'
+```
+
+The class of the controller must match exactly. Subclasses are not included.
+
 ### Help in admin sections
 
 Screens in the CMS that don't edit a record, such as the list of pages or the list of users, can show a help button at the top right of the screen. The button opens the panel with the [main page](#main-page-for-a-class) of the first of these classes that a page names:
