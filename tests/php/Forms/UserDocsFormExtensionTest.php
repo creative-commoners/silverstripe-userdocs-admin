@@ -7,6 +7,7 @@ use SilverStripe\Admin\SecurityAdmin;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\Session;
+use SilverStripe\Core\Config\Config;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Dev\SapphireTest;
 use SilverStripe\Forms\FieldList;
@@ -18,6 +19,10 @@ use SilverStripe\UserDocs\Admin\UserDocsClassResolver;
 use SilverStripe\UserDocs\Tests\Forms\UserDocsFormExtensionTest\StubUserDocsClassResolver;
 use SilverStripe\UserDocs\Tests\Forms\UserDocsFormExtensionTest\TestAdminController;
 use SilverStripe\UserDocs\Tests\Forms\UserDocsFormExtensionTest\TestController;
+use SilverStripe\UserDocs\Tests\Forms\UserDocsFormExtensionTest\TestDocClass;
+use SilverStripe\UserDocs\Tests\Forms\UserDocsFormExtensionTest\TestDocSubClass;
+use SilverStripe\UserDocs\Tests\Forms\UserDocsFormExtensionTest\TestMappedController;
+use SilverStripe\UserDocs\Tests\Forms\UserDocsFormExtensionTest\TestMappedSubController;
 use SilverStripe\UserDocs\Tests\Forms\UserDocsFormExtensionTest\TestRecord;
 
 class UserDocsFormExtensionTest extends SapphireTest
@@ -109,11 +114,82 @@ class UserDocsFormExtensionTest extends SapphireTest
         $this->assertArrayNotHasKey('data-userdocs-slug', $attributes);
     }
 
+    public static function provideUpdateAttributesWithControllerDocClass(): array
+    {
+        return [
+            'mapped controller with a doc for the mapped class' => [
+                'currentControllerClass' => TestMappedController::class,
+                'formControllerClass' => TestMappedController::class,
+                'docClass' => TestDocClass::class,
+                'expectedSlug' => 'docs/test_doc_class',
+            ],
+            'mapped class has no doc' => [
+                'currentControllerClass' => TestMappedController::class,
+                'formControllerClass' => TestMappedController::class,
+                'docClass' => TestDocSubClass::class,
+                'expectedSlug' => 'records/test_record',
+            ],
+            'subclass of a mapped controller' => [
+                'currentControllerClass' => TestMappedSubController::class,
+                'formControllerClass' => TestMappedSubController::class,
+                'docClass' => TestDocClass::class,
+                'expectedSlug' => 'records/test_record',
+            ],
+            'form built by a mapped controller in another current controller' => [
+                'currentControllerClass' => TestAdminController::class,
+                'formControllerClass' => TestMappedController::class,
+                'docClass' => TestDocClass::class,
+                'expectedSlug' => 'docs/test_doc_class',
+            ],
+            'form built by another controller in a mapped current controller' => [
+                'currentControllerClass' => TestMappedController::class,
+                'formControllerClass' => TestAdminController::class,
+                'docClass' => TestDocClass::class,
+                'expectedSlug' => 'records/test_record',
+            ],
+        ];
+    }
+
+    #[DataProvider('provideUpdateAttributesWithControllerDocClass')]
+    public function testUpdateAttributesWithControllerDocClass(
+        string $currentControllerClass,
+        string $formControllerClass,
+        string $docClass,
+        string $expectedSlug
+    ): void {
+        // Docs name TestDocClass but not its subclass TestDocSubClass
+        Injector::inst()->registerService(
+            new StubUserDocsClassResolver([
+                TestRecord::class => 'records/test_record',
+                TestDocClass::class => 'docs/test_doc_class',
+            ]),
+            UserDocsClassResolver::class
+        );
+        Config::modify()->set(
+            Form::class,
+            'controller_doc_classes',
+            [TestMappedController::class => $docClass]
+        );
+
+        $attributes = $this->getFormAttributes(
+            $currentControllerClass,
+            TestRecord::create(),
+            formControllerClass: $formControllerClass
+        );
+
+        $this->assertSame($expectedSlug, $attributes['data-userdocs-slug']);
+    }
+
     /**
      * Get the attributes of a form while the given controller is the current controller.
+     * The form is built by the current controller, or by a new controller of $formControllerClass if it is given.
      */
-    private function getFormAttributes(string $controllerClass, ?object $record, ?string $extraClass = null): array
-    {
+    private function getFormAttributes(
+        string $controllerClass,
+        ?object $record,
+        ?string $extraClass = null,
+        ?string $formControllerClass = null
+    ): array {
         $request = new HTTPRequest('GET', '/');
         $request->setSession(new Session([]));
         /** @var Controller $controller */
@@ -121,7 +197,8 @@ class UserDocsFormExtensionTest extends SapphireTest
         $controller->setRequest($request);
         $controller->pushCurrent();
         try {
-            $form = Form::create($controller, 'EditForm', FieldList::create(), FieldList::create());
+            $formController = $formControllerClass ? $formControllerClass::create() : $controller;
+            $form = Form::create($formController, 'EditForm', FieldList::create(), FieldList::create());
             if ($extraClass) {
                 $form->addExtraClass($extraClass);
             }

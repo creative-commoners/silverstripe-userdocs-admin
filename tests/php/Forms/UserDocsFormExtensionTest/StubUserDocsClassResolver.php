@@ -24,4 +24,10 @@ class StubUserDocsClassResolver extends UserDocsClassResolver implements TestOnl
     {
         return $this->slugs[$class] ?? null;
     }
+
+    public function getSlugsForClass(string $class): array
+    {
+        $slug = $this->slugs[$class] ?? null;
+        return $slug === null ? [] : [$slug];
+    }
 }
